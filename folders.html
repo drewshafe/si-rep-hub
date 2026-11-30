@@ -296,7 +296,7 @@
     return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
   const who = e => (e || '').split('@')[0];
-  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
+  function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2200); }
   const hub = msg => { try { parent.postMessage(Object.assign({ siHub: 'folders' }, msg), '*'); } catch (e) {} };
 
   let user = null, folders = [], assets = [], scenarios = [], unfiled = [], openId = null;
@@ -374,12 +374,13 @@
       return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length ? ' <span class="n">' + rows.length + '</span>' : '') +
         (DOC_KINDS[s.kind] ? '<span class="docacts"><button class="btn small" type="button" data-act="upload" title="' + (MOCKUP_KINDS[s.kind] ? 'Upload an existing mockup (PDF or image)' : 'Upload an existing PDF or Word file') + '">⬆ Upload</button><button class="btn small" type="button" data-act="addlink" title="' + (MOCKUP_KINDS[s.kind] ? 'File a link to an existing mockup (e.g. Figma)' : 'File a link to an existing doc (e.g. Google Doc)') + '">🔗 Add link</button>' +
           (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
-            '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') + '</span>' : '') + '</h3>' +
-        (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'save from the ' + esc(s.tool) + ' tab, or paste a calc link below.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
+            '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') + '</span>' : '') +
+        (s.kind === 'roi' ? '<span class="docacts"><button class="btn small primary" type="button" data-act="calcnew" title="A blank calculator for the call, branded with this folder’s look (or its Brand kit logo and colors) and saved here. The link is copied.">+ New calculator</button></span>' : '') + '</h3>' +
+        (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
         (s.kind === 'roi' && rows.length ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
           '<button class="btn small" type="button" data-act="optopen" title="Open in a new window">↗</button></div>' : '') +
-        (s.kind === 'roi' ? '<div class="roiadd"><input class="roilink" type="url" placeholder="Paste an ROI calc link…" value="' + esc(roiDraft) + '" autocomplete="off">' +
+        (s.kind === 'roi' ? '<div class="roiadd"><input class="roilink" type="url" placeholder="Paste an ROI calc link to keep its numbers…" value="' + esc(roiDraft) + '" autocomplete="off">' +
           '<button class="btn small primary" type="button" data-act="roisave">Save link</button></div>' : '');
   }
   // Saves whose link opens on a phone or a desktop: the choice is saved in the save (data.device).
@@ -788,6 +789,7 @@
     if (b.dataset.act === 'fathom') return onePagerFromCall();
     if (b.dataset.act === 'opnew') return openOnePager({});
     if (b.dataset.act === 'roisave') return saveRoiLink(b);
+    if (b.dataset.act === 'calcnew') return newCalcClick(b);
     const row = b.closest('.row'), kind = row.dataset.kind, id = row.dataset.id;
     if (b.dataset.act === 'pick') {
       const i = picks.indexOf(id);
@@ -834,6 +836,7 @@
 
   // ── Paste an ROI calc link into the folder ──
   // Short cloud links (?id= / ?ids=) file the existing scenario(s); long param links become a new scenario.
+  // Either way the folder gets a look if it has none (see newCalculator).
   $('sections').addEventListener('input', e => { if (e.target.classList.contains('roilink')) roiDraft = e.target.value; });
   $('sections').addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.classList.contains('roilink')) { e.preventDefault(); saveRoiLink(e.target.parentNode.querySelector('[data-act="roisave"]')); }
@@ -847,46 +850,212 @@
     if (p.get('cbe') === '1') s += ' + Cashback';
     return s;
   }
+  // → { how: 'already' | 'filed' | 'copied', id } (a copy gets a new id; a filed scenario keeps its link).
   async function fileScenario(id, f) {
-    if ([...scenarios, ...unfiled].some(x => x.id === id && x.merchant_ref === f.id)) return 'already';
+    if ([...scenarios, ...unfiled].some(x => x.id === id && x.merchant_ref === f.id)) return { how: 'already', id };
     const known = [...scenarios, ...unfiled].find(x => x.id === id);
     // Unfiled (or unknown) → move it here. Already in another folder → copy, so that folder keeps it.
     if (!known || !known.merchant_ref) {
-      try { await SIsb.linkScenario(id, f.id); return 'filed'; } catch (x) { /* not the owner → copy below */ }
+      try { await SIsb.linkScenario(id, f.id); return { how: 'filed', id }; } catch (x) { /* not the owner → copy below */ }
     }
     const row = await SIsb.loadConfig(id);
-    await SIsb.saveConfig({ merchant: f.name, merchant_ref: f.id, kind: 'roi', title: row.title || roiLabel(new URLSearchParams((row.data || {}).q || '')), data: row.data || {} });
-    return 'copied';
+    const res = await SIsb.saveConfig({ merchant: f.name, merchant_ref: f.id, kind: 'roi', title: row.title || roiLabel(new URLSearchParams((row.data || {}).q || '')), data: row.data || {} });
+    return { how: 'copied', id: res.id, token: res.edit_token };
   }
-  async function saveRoiLink(btn) {
-    const f = folders.find(x => x.id === openId); if (!f || !btn) return;
-    const raw = (btn.parentNode.querySelector('.roilink').value || '').trim();
-    if (!raw) { toast('Paste an ROI calc link first'); return; }
+  // A pasted link: ?id= / ?ids= cloud links, or a long param link. → { ids, params, url } or throws.
+  function parseCalcLink(raw) {
+    raw = String(raw || '').trim();
+    if (!raw) throw new Error('Paste an ROI calc link first');
     let u;
-    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (x) { toast('That doesn’t look like a link'); return; }
+    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (x) { throw new Error('That doesn’t look like a link'); }
     const p = u.searchParams;
     const ids = (p.get('ids') || p.get('id') || '').split(',').map(x => x.trim()).filter(x => UUID.test(x));
     const params = ['orders', 'aov', 'mname', 'claims', 'premium', 'template'].some(k => p.has(k));
-    if (!ids.length && !params) { toast('That isn’t an ROI calc link'); return; }
+    if (!ids.length && !params) throw new Error('That isn’t an ROI calc link');
+    return { ids, params, url: u };
+  }
+  async function saveRoiLink(btn) {
+    const f = folders.find(x => x.id === openId); if (!f || !btn) return;
+    let L;
+    try { L = parseCalcLink(btn.parentNode.querySelector('.roilink').value); } catch (x) { toast(x.message); return; }
     btn.disabled = true;
     try {
       let msg;
-      if (ids.length) {
+      if (L.ids.length) {
         const res = [];
-        for (const id of ids) res.push(await fileScenario(id, f));
+        for (const id of L.ids) res.push((await fileScenario(id, f)).how);
         const n = k => res.filter(r => r === k).length;
+        await ensureLook(f, null);
         msg = res.every(r => r === 'already') ? 'Already in ' + f.name
-          : (ids.length > 1 ? (ids.length - n('already')) + ' scenarios saved to ' : 'Saved to ') + f.name + (n('copied') ? ' (copied)' : '');
+          : (L.ids.length > 1 ? (L.ids.length - n('already')) + ' scenarios saved to ' : 'Saved to ') + f.name + (n('copied') ? ' (copied)' : '');
       } else {
-        // Long link → new scenario. Drop routing params; keep the calc params + hash (logo etc.).
-        ['id', 'ids', 't', 'opt'].forEach(k => p.delete(k));
-        await SIsb.saveConfig({ merchant: f.name, merchant_ref: f.id, kind: 'roi', title: roiLabel(p), data: { q: p.toString(), hash: u.hash || '' } });
-        msg = 'Saved to ' + f.name;
+        const r = await newCalculator(f, { link: L.url.href });
+        msg = 'Saved to ' + f.name + (r.look === 'folder' ? '' : ' · branded from ' + r.look);
       }
       roiDraft = '';
       await loadAll(); renderDetail(); toast(msg);
     } catch (x) { btn.disabled = false; toast('Couldn’t save it: ' + (x.message || x)); }
   }
+
+  // ── + New calculator: a branded ROI calc saved straight into a folder ──
+  // Every scenario in a folder renders with the folder's look (merchants.bld; merchants.cb is the same
+  // look for the Custom Build editor). A folder without a look gets one here: a pasted Custom Build
+  // link's own look, else the Brand kit (main logo + brand colors, else the logo's colors). A folder
+  // that already has a look keeps it. The Active merchant is never read or changed: the calc goes into
+  // the folder it was made from, whichever merchant is active in the Hub.
+  const IN_DEF = { bg: '#ffffff', label: '#2a2f45', text: '#2a2f45', border: '#d0d4e8' };   // = Custom Build's input defaults
+  const ACCENT_DEF = '#6675ff', ACCENT2_DEF = '#2a2f45';                                      // = Custom Build's defaults
+  // Merchant inputs left empty for the call (the merchant link shows them blank); plan settings at the calc's defaults.
+  const BLANK = { orders: '', aov: '', claims: '', cogs: '', aship: '', cs: '', share: '', attach: '', premium: '', minp: '', view: 'monthly', template: 'percentage' };
+  const hasLook = m => !!(m && m.bld && m.bld.branding && Object.keys(m.bld.branding).length);
+  // Accent 2 = the header (white text on it): the darkest brand color, when it's dark enough.
+  // Accent 1 = highlights: the first other brand color that shows on white, else the header color.
+  function accentsFrom(list) {
+    const H = (list || []).map(SIBrand.HEX).filter(Boolean), cw = h => SIBrand.contrast(h, '#ffffff');
+    const dark = H.slice().sort((a, b) => cw(b) - cw(a))[0];
+    const accent2 = dark && cw(dark) >= 4.5 ? dark : '';
+    return { accent: H.find(h => h !== accent2 && cw(h) >= 1.5) || accent2 || '', accent2 };
+  }
+  // The editor's snapshot of a look (same mapping as Custom Build's _snapFromBld, defaults filled in so
+  // nothing from the previous merchant is left in the editor).
+  function cbFromBld(bld) {
+    const b = bld.branding || {}, low = v => String(v || '').toLowerCase();
+    const solid = /^#[0-9a-f]{6}$/i.test(b.inputBg || '') && low(b.inputBg) !== IN_DEF.bg && low(b.inputBg) !== low(b.accent2);
+    const set = (v, def) => v != null && low(v) !== def;
+    return {
+      branding: {
+        accentHex: b.accent || ACCENT_DEF, accent2Hex: b.accent2 || ACCENT2_DEF, accent2Set: !!b.accent2,
+        font: b.font || '', logoUrl: b.logoUrl || '', bannerUrl: b.bannerUrl || '', hideName: b.hideName ? '1' : '',
+        ibgMode: solid ? 'solid' : 'default', ibgColorHex: solid ? b.inputBg : '#1B1B1B',
+        inpLabelColor: b.inputLabelColor || IN_DEF.label, inpLabelSet: set(b.inputLabelColor, IN_DEF.label),
+        inpInputColor: b.inputInputColor || IN_DEF.text, inpInputSet: set(b.inputInputColor, IN_DEF.text),
+        inpBorderColor: b.inputBorderColor || IN_DEF.border, inpBorderSet: set(b.inputBorderColor, IN_DEF.border),
+        inpBorderW: b.inputBorderW || '', logoImg: '',
+        hdrColor: b.hdrColor || '', hdrFont: b.hdrFont || '', hdrWeight: b.hdrWeight || '', hdrSize: b.hdrSize || '',
+        inLblFont: b.inputLabelFont || '', inLblSize: b.inputLabelSize || '', inFont: b.inputFont || '', inSize: b.inputSize || '',
+        periodOff: b.periodText === 0, resultsBg: b.resultsBg || '', blockGap: b.blockGap != null ? String(b.blockGap) : ''
+      },
+      layout: bld.layout || [], blocks: bld.blocks || [], inputs: bld.inputs || null,
+      display: { phone: bld.display && bld.display.phone === 'keep' ? 'keep' : '', embed: bld.display && bld.display.embed === 'reflow' ? 'reflow' : '' }
+    };
+  }
+  // Give the folder a look if it has none. linkBld = a pasted Custom Build link's own look (or null);
+  // pick = { accent, accent2 } chosen by the caller (else they come from the Brand kit).
+  // → 'folder' (kept its own) | 'link' | 'brand kit' | 'default'.
+  async function ensureLook(f, linkBld, pick) {
+    const m = await SIsb.getMerchant(f.id);
+    if (hasLook(m)) return 'folder';
+    let bld, look;
+    if (linkBld && linkBld.branding && Object.keys(linkBld.branding).length) { bld = linkBld; look = 'link'; }
+    else {
+      const kit = await SIBrand.get(f.id).catch(() => ({}));
+      const logo = kit.main || f.logo_path || '';
+      const given = { accent: SIBrand.HEX((pick || {}).accent), accent2: SIBrand.HEX((pick || {}).accent2) };
+      const a = given.accent || given.accent2 ? { accent: given.accent || given.accent2, accent2: given.accent2 }
+        : accentsFrom(await SIBrand.colorsFor(Object.assign({}, kit, { main: logo })).catch(() => []));
+      bld = { branding: { inputBg: IN_DEF.bg, inputLabelColor: IN_DEF.label, inputInputColor: IN_DEF.text, inputBorderColor: IN_DEF.border }, layout: [], blocks: [], v: 2 };
+      if (a.accent) bld.branding.accent = a.accent;
+      if (a.accent2) bld.branding.accent2 = a.accent2;
+      if (logo) bld.branding.logoUrl = logo;
+      look = a.accent || a.accent2 || logo ? 'brand kit' : 'default';
+    }
+    await SIsb.saveMerchant({ id: f.id, bld: bld, cb: cbFromBld(bld) });
+    return look;
+  }
+  // o = { link?: calc link whose numbers to keep (blank inputs without one), title?, accent?, accent2? }
+  // → { id, link, title, look, how? } — link is the merchant's branded calc (proposal.html?id=&t=).
+  async function newCalculator(f, o) {
+    o = o || {};
+    let p, hash = '', linkBld = null;
+    if (o.link) {
+      const L = parseCalcLink(o.link);
+      if (L.ids.length) {   // a cloud-saved calc: file it here (or copy it, when it's in another folder)
+        const r = await fileScenario(L.ids[0], f);
+        const look = await ensureLook(f, null, o);
+        let token = r.token || '';
+        if (!token) { const t = L.url.searchParams.get('t'); if (t && L.url.searchParams.get('id') === r.id) token = t; }
+        const row = scenarios.concat(unfiled).find(x => x.id === r.id);
+        return { id: r.id, link: CALC + 'proposal.html?id=' + r.id + (token ? '&t=' + token : ''), title: (row && row.title) || '', look, how: r.how };
+      }
+      p = new URLSearchParams(L.url.search); hash = L.url.hash || '';
+      try { const raw = p.get('bld'); if (raw) linkBld = JSON.parse(raw); } catch (x) {}
+      ['id', 'ids', 't', 'opt', 'bld', 'folder', 'fname'].forEach(k => p.delete(k));   // the folder's look applies, not the link's
+    } else {
+      p = new URLSearchParams(BLANK);
+    }
+    // The merchant name on the calc is the folder's (no deal-name suffixes); everything else as given.
+    const q = new URLSearchParams([['mname', f.name]].concat([...p.entries()].filter(([k]) => k !== 'mname')));
+    const look = await ensureLook(f, linkBld, o);
+    const title = String(o.title || '').trim() || roiLabel(q);
+    const res = await SIsb.saveConfig({ merchant: f.name, merchant_ref: f.id, kind: 'proposal', title: title, data: { q: q.toString(), hash: hash } });
+    return { id: res.id, link: CALC + 'proposal.html?id=' + res.id + '&t=' + res.edit_token, title, look, how: 'new' };
+  }
+  async function newCalcClick(btn) {
+    const f = folders.find(x => x.id === openId); if (!f || !btn) return;
+    btn.disabled = true; const was = btn.textContent; btn.textContent = 'Saving…';
+    try {
+      const r = await newCalculator(f, {});
+      let copied = false; try { await navigator.clipboard.writeText(r.link); copied = true; } catch (x) {}
+      await loadAll(); renderDetail();
+      toast('New calculator saved to ' + f.name + (copied ? ' · link copied' : '') +
+        (r.look === 'brand kit' ? ' · branded from the Brand kit' : r.look === 'default' ? ' · add a logo / brand colors in the Brand kit to brand it' : ''), 4200);
+      if (!copied) prompt('Copy this link:', r.link);
+    } catch (x) { btn.disabled = false; btn.textContent = was; toast('Couldn’t make it: ' + (x.message || x)); }
+  }
+
+  // ── For Claude (browser automation): make a merchant's calculator in one call, on this page ──
+  //   await SIFolders.newCalculator({ merchant: 'White & Warren', domain?, link?, logo?, accent?, accent2?, title? })
+  //   → { folder: {id, name, created}, id, link, title, look, how, brandKit: [...what it filled] }
+  // The folder is found by name (case-insensitive) or created; a logo / colors fill only an empty Brand
+  // kit and only shape a folder that has no look yet. Never changes the Active merchant, never renames,
+  // re-brands or deletes anything.
+  //   await SIFolders.list()          → every folder: { id, name, domain, archived, logo, calcs: [{ id, title, updated_at, link }] }
+  //   await SIFolders.status(name)    → one folder (same shape) + { look: true|false, brandColors } or null
+  const calcRows = id => scenarios.filter(x => x.merchant_ref === id).map(c => ({ id: c.id, title: c.title || '', updated_at: c.updated_at, link: CALC + 'proposal.html?id=' + c.id }));
+  const folderOut = f => ({ id: f.id, name: f.name, domain: f.domain || '', archived: !!f.archived, logo: f.logo_path || '', calcs: calcRows(f.id) });
+  window.SIFolders = {
+    async find(name) {
+      if (!user) throw new Error('Sign in to Merchant Folders first');
+      if (!folders.length) await loadAll();
+      const k = String(name || '').trim().toLowerCase();
+      return folders.find(x => String(x.name || '').trim().toLowerCase() === k) || null;
+    },
+    async list() {
+      if (!user) throw new Error('Sign in to Merchant Folders first');
+      await loadAll();
+      return folders.map(folderOut);
+    },
+    async status(name) {
+      await loadAll();
+      const f = await this.find(name); if (!f) return null;
+      const [m, kit] = await Promise.all([SIsb.getMerchant(f.id), SIBrand.get(f.id).catch(() => ({}))]);
+      return Object.assign(folderOut(f), { look: hasLook(m), brandColors: kit.colors || {} });
+    },
+    async newCalculator(o) {
+      o = o || {};
+      const name = String(o.merchant || '').trim();
+      if (!name) throw new Error('newCalculator needs { merchant }');
+      let f = await this.find(name), created = false;
+      if (!f) {
+        f = await SIsb.createFolder({ name: name, domain: o.domain || '', logoUrl: o.logo || '' });
+        created = !f.existed; await loadAll(); f = folders.find(x => x.id === f.id) || f;
+      } else if (f.archived) {
+        Object.assign(f, await SIsb.updateFolder(f.id, { archived: false }));
+      }
+      const filled = [];
+      if (o.domain && !f.domain) { Object.assign(f, await SIsb.updateFolder(f.id, { domain: o.domain })); filled.push('store URL'); }
+      const kit = await SIBrand.get(f.id).catch(() => ({}));
+      if (o.logo && !kit.main && !created) { try { await SIBrand.set(f.id, 'main', o.logo); f.logo_path = o.logo; filled.push('main logo'); } catch (x) {} }
+      else if (o.logo && created) filled.push('main logo');
+      const ac = SIBrand.HEX(o.accent), a2 = SIBrand.HEX(o.accent2);
+      if ((ac || a2) && !((kit.colors || {}).primary || (kit.colors || {}).accent)) {
+        try { await SIBrand.set(f.id, 'colors', { primary: ac || a2, accent: ac && a2 ? a2 : '' }); filled.push('brand colors'); } catch (x) {}
+      }
+      const r = await newCalculator(f, { link: o.link, title: o.title, accent: ac, accent2: a2 });
+      await loadAll(); openId === f.id ? renderDetail() : (openId ? 0 : renderList());
+      return Object.assign({ folder: { id: f.id, name: f.name, created: created } }, r, { brandKit: filled });
+    }
+  };
 
   // ── One-Pager editor: opens over this folder (it is not a Rep Hub tab). The folder is passed in the
   // URL as well as set active, so the editor files every save here. ──
