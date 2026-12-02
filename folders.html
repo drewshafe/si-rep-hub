@@ -940,7 +940,8 @@
     };
   }
   // Give the folder a look if it has none. linkBld = a pasted Custom Build link's own look (or null);
-  // pick = { accent, accent2 } chosen by the caller (else they come from the Brand kit).
+  // pick = { accent, accent2, banner? } chosen by the caller (else the colors come from the Brand kit;
+  // a banner image is only added when the caller passes one).
   // → 'folder' (kept its own) | 'link' | 'brand kit' | 'default'.
   async function ensureLook(f, linkBld, pick) {
     const m = await SIsb.getMerchant(f.id);
@@ -957,12 +958,13 @@
       if (a.accent) bld.branding.accent = a.accent;
       if (a.accent2) bld.branding.accent2 = a.accent2;
       if (logo) bld.branding.logoUrl = logo;
+      if ((pick || {}).banner) bld.branding.bannerUrl = pick.banner;
       look = a.accent || a.accent2 || logo ? 'brand kit' : 'default';
     }
     await SIsb.saveMerchant({ id: f.id, bld: bld, cb: cbFromBld(bld) });
     return look;
   }
-  // o = { link?: calc link whose numbers to keep (blank inputs without one), title?, accent?, accent2? }
+  // o = { link?: calc link whose numbers to keep (blank inputs without one), title?, accent?, accent2?, banner? }
   // → { id, link, title, look, how? } — link is the merchant's branded calc (proposal.html?id=&t=).
   async function newCalculator(f, o) {
     o = o || {};
@@ -1004,7 +1006,7 @@
   }
 
   // ── For Claude (browser automation): make a merchant's calculator in one call, on this page ──
-  //   await SIFolders.newCalculator({ merchant: 'White & Warren', domain?, link?, logo?, accent?, accent2?, title? })
+  //   await SIFolders.newCalculator({ merchant: 'White & Warren', domain?, link?, logo?, accent?, accent2?, banner?, title? })
   //   → { folder: {id, name, created}, id, link, title, look, how, brandKit: [...what it filled] }
   // The folder is found by name (case-insensitive) or created; a logo / colors fill only an empty Brand
   // kit and only shape a folder that has no look yet. Never changes the Active merchant, never renames,
@@ -1051,7 +1053,9 @@
       if ((ac || a2) && !((kit.colors || {}).primary || (kit.colors || {}).accent)) {
         try { await SIBrand.set(f.id, 'colors', { primary: ac || a2, accent: ac && a2 ? a2 : '' }); filled.push('brand colors'); } catch (x) {}
       }
-      const r = await newCalculator(f, { link: o.link, title: o.title, accent: ac, accent2: a2 });
+      const banner = /^https?:\/\//i.test(String(o.banner || '').trim()) ? String(o.banner).trim() : '';
+      if (banner && !kit.banner) { try { await SIBrand.set(f.id, 'banner', banner); filled.push('banner'); } catch (x) {} }
+      const r = await newCalculator(f, { link: o.link, title: o.title, accent: ac, accent2: a2, banner: banner });
       await loadAll(); openId === f.id ? renderDetail() : (openId ? 0 : renderList());
       return Object.assign({ folder: { id: f.id, name: f.name, created: created } }, r, { brandKit: filled });
     }
