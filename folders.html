@@ -907,6 +907,9 @@
   const ACCENT_DEF = '#6675ff', ACCENT2_DEF = '#2a2f45';                                      // = Custom Build's defaults
   // Merchant inputs left empty for the call (the merchant link shows them blank); plan settings at the calc's defaults.
   const BLANK = { orders: '', aov: '', claims: '', cogs: '', aship: '', cs: '', share: '', attach: '', premium: '', minp: '', view: 'monthly', template: 'percentage' };
+  // ShipInsure's default layout for new calcs ("11/18/26" preset, layout only) — same as SICB.DEFAULT in
+  // si-roi-calculator/cb-layout.js. Only used when a folder gets its first look; existing looks are kept.
+  const NEW_LAYOUT = () => ({"branding":null,"layout":[{"k":"banner","v":true,"style":{"dim":60},"place":"header"},{"k":"metrics","v":true},{"k":"hero","v":true,"style":{},"theme":"liquid"},{"k":"upfront","v":true,"style":{"size":"l","shadow":"strong","labelSize":"l","pad":8,"bw":"2","radius":0,"mb":0},"theme":"liquid","useCompact":true},{"k":"cards","v":true},{"k":"cost","v":true},{"k":"returns","v":true},{"k":"cashback","v":true},{"k":"breakdown","v":true},{"k":"billing","v":true},{"k":"copylink","v":true},{"k":"pdf","v":true}],"blocks":[],"inputs":{"pos":"left","width":"normal","ordered":false,"fields":[{"k":"orders","v":true},{"k":"aov","v":true},{"k":"claims","v":true},{"k":"premium","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}},{"k":"attach","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"},"label":"Take Rate %"},{"k":"share","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}}],"extras":{"fields":[{"k":"cogs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"COGS"},{"k":"aship","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"Avg Shipping"},{"k":"cs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"CS Cost / Ticket"}],"style":{}},"returns":{"fields":[{"k":"rr","v":true},{"k":"arc","v":true},{"k":"rpc","v":true}]}},"display":{"phone":"","embed":""}});
   const hasLook = m => !!(m && m.bld && m.bld.branding && Object.keys(m.bld.branding).length);
   // Accent 2 = the header (white text on it): the darkest brand color, when it's dark enough.
   // Accent 1 = highlights: the first other brand color that shows on white, else the header color.
@@ -954,7 +957,8 @@
       const given = { accent: SIBrand.HEX((pick || {}).accent), accent2: SIBrand.HEX((pick || {}).accent2) };
       const a = given.accent || given.accent2 ? { accent: given.accent || given.accent2, accent2: given.accent2 }
         : accentsFrom(await SIBrand.colorsFor(Object.assign({}, kit, { main: logo })).catch(() => []));
-      bld = { branding: { inputBg: IN_DEF.bg, inputLabelColor: IN_DEF.label, inputInputColor: IN_DEF.text, inputBorderColor: IN_DEF.border }, layout: [], blocks: [], v: 2 };
+      const LD = NEW_LAYOUT();   // a new folder look starts from ShipInsure's default layout
+      bld = { branding: { inputBg: IN_DEF.bg, inputLabelColor: IN_DEF.label, inputInputColor: IN_DEF.text, inputBorderColor: IN_DEF.border }, layout: LD.layout, blocks: LD.blocks, inputs: LD.inputs, display: LD.display, v: 2 };
       if (a.accent) bld.branding.accent = a.accent;
       if (a.accent2) bld.branding.accent2 = a.accent2;
       if (logo) bld.branding.logoUrl = logo;
