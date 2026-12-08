@@ -1567,7 +1567,14 @@
             else if (_hubPastedLink) seed = '&base=' + encodeURIComponent(encodeURIComponent(_hubPastedLink));
             const tool = TOOLS.find(t => t.id === 'custom-build'); if (!tool) return;
             if (force || !pf.getAttribute('src') || pf.dataset.seed !== seed) { pf.dataset.seed = seed; pf.src = _withTheme(tool.url + '?panel=1' + seed); }
-            else { cbShowCanvas(); cbPush(); }
+            else {
+                cbShowCanvas(); cbPush();
+                // Reopened: hand the editor the calc's current data (Coverage changes made while it was
+                // closed, e.g. Returns / Cashback), then ask the calc for a fresh emit, which is relayed too.
+                const w = cbPanelWin();
+                if (w && repState && repState.merchantLink) { try { w.postMessage({ siHub: 'repdata', link: repState.merchantLink, display: repDisplay, loaded: repState.loaded || null }, '*'); } catch (e) {} }
+                sendApply({ command: 'requestState' });
+            }
         }
         // Fit the editor to the sidebar's visible space: the sub-tabs stay at the top of the scroll
         // area and the editor fills the rest (it scrolls inside), so nothing ends up behind the footer.
@@ -1783,11 +1790,11 @@
             if (e.data && e.data.siHub === 'state') {
                 repState = e.data; syncRepInputs(e.data);
                 if (_cbOn && pw && typeof e.data.merchantLink === 'string' && e.data.merchantLink) {
-                    try { pw.postMessage({ siHub: 'repdata', link: e.data.merchantLink, display: repDisplay }, '*'); } catch (err) {}
+                    try { pw.postMessage({ siHub: 'repdata', link: e.data.merchantLink, display: repDisplay, loaded: e.data.loaded || null }, '*'); } catch (err) {}
                 }
                 // Keep the inline Custom Build preview synced to the rep's live inputs + display.
                 if (_stackedTool === 'custom-build' && frames['custom-build'] && frames['custom-build'].contentWindow && typeof e.data.merchantLink === 'string' && e.data.merchantLink) {
-                    try { frames['custom-build'].contentWindow.postMessage({ siHub: 'repdata', link: e.data.merchantLink, display: repDisplay }, '*'); } catch (err) {}
+                    try { frames['custom-build'].contentWindow.postMessage({ siHub: 'repdata', link: e.data.merchantLink, display: repDisplay, loaded: e.data.loaded || null }, '*'); } catch (err) {}
                 }
             }
             // Live branding sync: the stacked Custom Build styler posts its branding → relay
@@ -1798,7 +1805,7 @@
             // Custom Build (stacked) finished loading and wants the calc's current data.
             if (e.data && e.data.siCB === 'needData') {
                 if (repState && repState.merchantLink && e.source) {
-                    try { e.source.postMessage({ siHub: 'repdata', link: repState.merchantLink, display: repDisplay }, '*'); } catch (err) {}
+                    try { e.source.postMessage({ siHub: 'repdata', link: repState.merchantLink, display: repDisplay, loaded: repState.loaded || null }, '*'); } catch (err) {}
                 }
                 sendApply({ command: 'requestState' }); // force a fresh emit → relayed to Custom Build
             }
