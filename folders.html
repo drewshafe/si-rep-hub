@@ -13,7 +13,7 @@
   [hidden] { display:none !important; }
   :root { --page:#f4f5fb; --card:#fff; --ink:#1d2240; --muted:#6b7090; --line:#e3e5f2; --accent:#4a5fc1; --accent-soft:#eef0ff; --ok:#1f7a45; --ok-soft:#e5f7ec; --danger:#c0392b; }
   body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--page); color:var(--ink); min-height:100vh; font-size:14px; }
-  .wrap { max-width:1180px; margin:0 auto; padding:22px 24px 60px; }
+  .wrap { max-width:1520px; margin:0 auto; padding:18px 14px 60px; }
   button, input, select { font:inherit; }
   .btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; padding:8px 13px; font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap; }
   .btn:hover { border-color:#c9cdf0; }
@@ -77,11 +77,17 @@
   .kitrow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
   .kitrow > .bkit { margin-top:0; margin-bottom:0; min-width:0; }
   .kitrow { margin-bottom:18px; }
+  .kitrow[hidden] { display:none; }
   @media (max-width:1000px) { .kitrow { grid-template-columns:minmax(0, 1fr); } }
   .bk-t.bk-wide { grid-column:1 / -1; }
+  .pslot > .bkit { border:0; background:none; padding:0; margin:0; border-radius:0; }
+  .pslot > .bkit > summary { display:none; }
+  .blk.bt-panel h3 .pn:empty { display:none; }
   .rm .slnk { color:var(--accent); font-weight:700; text-decoration:none; }
   .rm .slnk:hover { text-decoration:underline; }
-  .bk-trio { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+  .bk-trio { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .bk-addls { border:1.5px dashed var(--line); border-radius:12px; background:none; color:var(--accent); font:inherit; font-weight:700; font-size:13px; cursor:pointer; min-height:120px; }
+  .bk-addls:hover { border-color:var(--accent); background:var(--accent-soft); }
   .bk-t.bk-mini { background:rgba(127,127,160,.04); }
   .bk-libh { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; }
   .bk-libh b { font-size:12.5px; } .bk-libh span { font-size:12px; color:var(--muted); flex:1; min-width:120px; }
@@ -94,7 +100,6 @@
   .bk-pa button { flex:1; border:0; border-radius:6px; padding:3px 4px; font:inherit; font-size:11px; font-weight:700; background:rgba(255,255,255,.92); color:#1d2240; cursor:pointer; }
   .bk-pa button:last-child { flex:0 0 auto; }
   @media (hover:none) { .bk-pa { opacity:1; } }
-  @media (max-width:620px) { .bk-trio { grid-template-columns:1fr; } }
   .wpk-g button.on { border-color:#5a4bd1; box-shadow:0 0 0 2px #5a4bd1; }
   .wpk-g button.had { opacity:.55; }
   .bk-pv img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
@@ -203,7 +208,7 @@
   body.pm .cnt.none { background:#191920; }
   body.pm .logo img { background:#1a1a20; }
 
-  @media (max-width:640px) { .wrap { padding:16px 14px 50px; } .sections { grid-template-columns:1fr; } }
+  @media (max-width:640px) { .wrap { padding:14px 10px 50px; } .sections { grid-template-columns:1fr; } }
 
   /* ── 🎨 Customize: an Aligned-style layout per folder ──
      The sections are blocks on a 6-column grid: ⅓ = 2, ½ = 3, ⅔ = 4, Full = 6 columns. */
@@ -293,7 +298,7 @@
   <div id="detailView" hidden>
     <button class="back" id="backBtn" type="button">← All folders</button>
     <div class="dhead" id="dhead"></div>
-    <div class="kitrow"><details class="bkit" id="bkit"></details>
+    <div class="kitrow" id="panelHold" hidden><details class="bkit" id="bkit"></details>
     <details class="bkit brief" id="brief"></details></div>
     <div id="editbar"></div>
     <div class="sections" id="sections"></div>
@@ -417,7 +422,12 @@
     $('detailView').classList.toggle('editing', editing);
     $('editbar').innerHTML = editing ? editbarHtml() : '';
     const colSet = editing ? new Set() : collapsedSet(); let under = false;
+    const ae = document.activeElement, keepFocus = PANELS.some(p => $(p.el) && $(p.el).contains(ae)) && ae, sel = keepFocus && 'selectionStart' in ae ? [ae.selectionStart, ae.selectionEnd] : null;
+    PANELS.forEach(p => { const el = $(p.el); if (el) $('panelHold').appendChild(el); });
     $('sections').innerHTML = cur.blocks.map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
+    PANELS.forEach(p => { const slot = $('sections').querySelector('[data-panel="' + p.id + '"]'), el = $(p.el); if (slot && el) { slot.appendChild(el); el.open = true; } });
+    if (keepFocus && keepFocus.isConnected) { try { keepFocus.focus({ preventScroll: true }); if (sel) keepFocus.setSelectionRange(sel[0], sel[1]); } catch (x) {} }
+    panelCounts();
     fillDevices();
   }
   // One built-in section's content (its saves, upload / link buttons, ROI tools).
@@ -554,6 +564,14 @@
   // The sections inside a group are hidden as separate cards (unhide them in 🎨 Customize to split them out).
   const GROUPS = [{ id: 'docs', label: 'Docs', emoji: '📄', kids: ['proposal', 'msa', 'mnda'] }];
   const groupOf = b => b && b.type === 'group' && GROUPS.find(g => g.id === b.id);
+  // Panel blocks: the Brand kit and Brief, placed, sized, renamed and recolored like any card.
+  // Their content is the same live panel (moved into the block after each render).
+  const PANELS = [{ id: 'kit', label: 'Brand kit', emoji: '🎨', el: 'bkit' }, { id: 'brief', label: 'Brief', emoji: '📋', el: 'brief' }];
+  const panelOf = b => b && b.type === 'panel' && PANELS.find(p => p.id === b.id);
+  function addPanels(L) {
+    PANELS.slice().reverse().forEach(p => { if (!L.blocks.some(b => b.id === p.id)) L.blocks.unshift({ id: p.id, type: 'panel', w: 3 }); });
+    return L;
+  }
   function addGroups(L) {
     GROUPS.forEach(g => {
       if (L.blocks.some(b => b.id === g.id)) return;
@@ -563,7 +581,7 @@
     });
     return L;
   }
-  const BUILTIN = () => addGroups({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) });
+  const BUILTIN = () => addPanels(addGroups({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) }));
   const MY_DEFAULT_KEY = 'si_folder_layout_default';
   const clone = o => JSON.parse(JSON.stringify(o));
   let teamDefault = null, isAdmin = false, layoutCol = true;
@@ -602,9 +620,9 @@
     L = clone(L && Array.isArray(L.blocks) ? L : BUILTIN());
     L.v = 1; L.head = L.head || {};
     const kinds = new Set(SECTIONS.map(s => s.kind)), seen = new Set();
-    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : TYPE_LABEL[b.type]));
+    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : b.type === 'panel' ? panelOf(b) : TYPE_LABEL[b.type]));
     SECTIONS.forEach(s => { if (!seen.has(s.kind)) L.blocks.push({ id: s.kind, type: 'section', w: 2 }); });
-    addGroups(L);
+    addGroups(L); addPanels(L);
     L.blocks.forEach(b => { if (b.type === 'heading') b.w = 6; else if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
     return L;
   }
@@ -686,11 +704,11 @@
       WIDTHS.map(([w, l]) => '<button type="button" data-bact="width" data-w="' + w + '" class="' + (b.w === w ? 'on' : '') + '" title="' + l + ' width">' + l + '</button>').join('') +
       '<span class="sep"></span><button type="button" data-bact="style" class="' + (styling === b.id ? 'on' : '') + '" title="Rename and recolor">🎨</button>' +
       '<button type="button" data-bact="hide" title="' + (b.hidden ? 'Show this card' : 'Hide this card') + '">' + (b.hidden ? '🙈' : '👁') + '</button>' +
-      (b.type !== 'section' && b.type !== 'group' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
+      (b.type !== 'section' && b.type !== 'group' && b.type !== 'panel' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
       '<span class="bresize" data-bact="resize" title="Drag to resize"></span>';
   }
   function styleHtml(b) {
-    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || (b.type === 'heading' ? { label: 'Section header' } : null);
+    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || panelOf(b) || (b.type === 'heading' ? { label: 'Section header' } : null);
     const color = (f, v, d) => '<span class="brow"><input type="color" data-bf="' + f + '" value="' + esc(v || d) + '"><button class="btn small ghost" type="button" data-bact="clr" data-f="' + f + '">' + (v ? 'Default' : 'Default ✓') + '</button></span>';
     return '<div class="bstyle">' +
       '<label>Title</label><input type="text" data-bf="title" value="' + esc(b.title || '') + '" placeholder="' + esc(s ? s.label : TYPE_LABEL[b.type]) + '">' +
@@ -750,10 +768,10 @@
   }
   function blockHtml(b, it) {
     if (b.hidden && !editing) return '';
-    const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id), g = groupOf(b);
+    const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id), g = groupOf(b), pn = panelOf(b);
     const style = (b.bg ? 'background:' + b.bg + ';' + inksFor(b.bg) : '') + (b.ink ? '--blk-ink:' + b.ink + ';' : '');
     const col = !editing && collapsedSet().has(b.id);
-    let inner = g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
+    let inner = pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
     if (!editing) inner = inner.replace('</h3>', '<button class="bcol" type="button" data-bcol title="' + (col ? 'Expand' : 'Collapse') + '" aria-expanded="' + !col + '">▾</button></h3>');
     return '<div class="sec blk bt-' + b.type + ' w' + b.w + (b.hidden ? ' is-hidden' : '') + (col ? ' collapsed' : '') + '" data-bid="' + esc(b.id) + '"' + (s ? ' data-sec="' + s.kind + '"' : '') + (style ? ' style="' + esc(style) + '"' : '') + '>' +
       (editing ? toolsHtml(b) : '') + inner + (editing && styling === b.id ? styleHtml(b) : '') + '</div>';
@@ -764,6 +782,10 @@
     return '<h3>' + iconOf(b, g.emoji) + ' ' + esc(b.title || g.label) + (n ? ' <span class="n">' + n + '</span>' : '') + '</h3>' +
       g.kids.map(k => { const s = SECTIONS.find(x => x.kind === k), kb = (cur && cur.blocks.find(x => x.id === k)) || { id: k };
         return '<div class="dgrp" data-sec="' + k + '">' + sectionInner(s, it, { id: k, title: kb.title }).replace('<h3>', '<h4 class="dgrp-h">').replace(/<\/h3>/, '</h4>') + '</div>'; }).join('');
+  }
+  // A panel block's title shows the panel's own count ("5 of 8").
+  function panelCounts() {
+    PANELS.forEach(p => { const el = $(p.el), n = el && el.querySelector('summary .n'), t = $('sections').querySelector('[data-bid="' + p.id + '"] .pn'); if (t) t.textContent = n ? n.textContent : ''; });
   }
   // A card with its own background gets text that reads on it, in either theme.
   function inksFor(bg) {
@@ -1480,24 +1502,31 @@
     const k = kits[f.id];
     if (!k) { el.innerHTML = '<summary>🎨 Brand kit <span class="n">loading…</span></summary>'; SIBrand.get(f.id).then(v => { kits[f.id] = v; if (openId === f.id) renderKit(f); }, () => { kits[f.id] = { failed: true }; if (openId === f.id) renderKit(f); }); return; }
     let open = true; try { open = localStorage.getItem('si_bkit_open') !== '0'; } catch (e) {}
-    el.open = open;
+    el.open = el.closest('.pslot') ? true : open;
     const n = SIBrand.SLOTS.filter(s => k[s.k]).length;
     el.innerHTML = '<summary>🎨 Brand kit <span class="n">' + n + ' of ' + SIBrand.SLOTS.length + '</span></summary>' +
       '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.') + '</div>' +
       '<div class="bk-grid">' + SIBrand.SLOTS.filter(s => !PHOTO_SLOTS.includes(s.k) || s.k === PHOTO_SLOTS[0]).map(s =>
         s.k === PHOTO_SLOTS[0] ? photoTile(k) : slotTile(s, k)).join('') + colorsTile(k) + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
+    panelCounts();
   }
   // One tile per image slot (also used, smaller, inside the photo tile).
+  // Lifestyle 2, 3, … are 'lifestyle:2', 'lifestyle:3' (brand.lifestyles); Lifestyle 1 is the 'lifestyle' slot the tools use.
+  const lsN = slot => { const m = /^lifestyle:(\d+)$/.exec(slot || ''); return m ? +m[1] : 0; };
+  const slotVal = (k, slot) => lsN(slot) ? ((k.lifestyles || [])[lsN(slot) - 2] || '') : (k[slot] || '');
+  const slotLabel = slot => lsN(slot) ? 'Lifestyle ' + lsN(slot) : slot === 'lifestyle' ? 'Lifestyle 1' : ((SIBrand.SLOTS.find(s => s.k === slot) || {}).label || 'image');
+  const isPhotoSlot = slot => slot === 'hero' || slot === 'banner' || slot === 'lifestyle' || !!lsN(slot);
   function slotTile(s, k, mini) {
-
-    const v = k[s.k] || '';
-    return '<div class="bk-t' + (mini ? ' bk-mini' : '') + '" data-bk="' + s.k + '"><div class="bk-pv' + (s.k === 'banner' || s.k === 'lifestyle' ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
+    const v = slotVal(k, s.k), lsx = s.k === 'lifestyle' || lsN(s.k);
+    return '<div class="bk-t' + (mini ? ' bk-mini' : '') + '" data-bk="' + s.k + '"><div class="bk-pv' + (isPhotoSlot(s.k) ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
           '<div class="bk-l">' + esc(s.label) + '</div><div class="bk-h">' + esc(s.hint) + '</div><div class="bk-a">' +
           (s.k === 'lock' ? '<button class="btn small primary" type="button" data-bka="build" title="Their logo inside the ShipInsure lock">🔒 Build</button>' : '') +
-          (s.k === 'lifestyle' || s.k === 'product' ? '<button class="btn small primary" type="button" data-bka="web" title="Pick one from the merchant’s website (needs the store URL on the folder)">🌐 From website</button>' : '') +
+          (isPhotoSlot(s.k) ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the photos saved in the Photo library">🖼 Select image</button>' : '') +
+          (lsx || s.k === 'product' ? '<button class="btn small primary" type="button" data-bka="web" title="Pick one from the merchant’s website (needs the store URL on the folder)">🌐 From website</button>' : '') +
           (s.k === 'product' ? '<button class="btn small" type="button" data-bka="prodweb" title="Save several of the store’s products (best sellers first). The Claim Wizard offers them for its demo order.">🛍 Products' + ((k.products || []).length ? ' (' + k.products.length + ')' : '') + '</button>' : '') +
           '<button class="btn small" type="button" data-bka="up">⬆ ' + (v ? 'Replace' : 'Upload') + '</button>' +
-          (v ? '<button class="btn small ghost" type="button" data-bka="copy" title="Copy the image link">🔗</button><button class="btn small ghost" type="button" data-bka="del" title="Remove">✕</button>' : '') +
+          (v ? '<button class="btn small ghost" type="button" data-bka="copy" title="Copy the image link">🔗</button><button class="btn small ghost" type="button" data-bka="del" title="Remove">✕</button>' :
+            lsN(s.k) > 3 ? '<button class="btn small ghost" type="button" data-bka="lsdrop" title="Remove this block">✕</button>' : '') +
           '</div></div>';
   }
   // Hero logo + Banner + Lifestyle photo in one tile, with the photo library under them: extra photos saved
@@ -1505,16 +1534,20 @@
   // slots stay exactly what the tools use today; the library only adds options.
   const PHOTO_SLOTS = ['hero', 'banner', 'lifestyle'];
   function photoTile(k) {
-    const ph = k.photos || [], inUse = u => ['banner', 'lifestyle'].filter(x => k[x] === u);
+    const ph = k.photos || [], more = k.lifestyles || [], nLs = 1 + Math.max(2, more.length);
+    const slots = [{ k: 'hero', label: 'Hero', hint: 'Hero image' }, { k: 'banner', label: 'Banner', hint: 'Wide banner image' }, { k: 'lifestyle', label: 'Lifestyle 1', hint: 'Their products in use' }]
+      .concat(Array.from({ length: nLs - 1 }, (_, i) => ({ k: 'lifestyle:' + (i + 2), label: 'Lifestyle ' + (i + 2), hint: 'Another lifestyle photo' })));
+    const inUse = u => slots.filter(s => slotVal(k, s.k) === u).map(s => s.label);
     return '<div class="bk-t bk-wide"><div class="bk-l">Hero, banner &amp; lifestyle photos</div>' +
-      '<div class="bk-h">Each tool uses these three. Save more photos to the library below and make any of them the banner or lifestyle photo.</div>' +
-      '<div class="bk-trio">' + PHOTO_SLOTS.map(x => slotTile(SIBrand.SLOTS.find(s => s.k === x), k, true)).join('') + '</div>' +
+      '<div class="bk-h">The tools use the Hero, Banner and Lifestyle 1. Save more photos to the library below, then 🖼 Select image puts any of them in a block, or make any of them the banner or lifestyle photo.</div>' +
+      '<div class="bk-trio">' + slots.map(s => slotTile(s, k, true)).join('') +
+        '<button class="bk-addls" type="button" data-bka="lsadd" title="Add another lifestyle photo block">＋ Add lifestyle</button></div>' +
       '<div class="bk-libh"><b>Photo library</b><span>' + (ph.length ? ph.length + ' saved' : 'Extra banner / hero options') + '</span>' +
       '<button class="btn small primary" type="button" data-bka="libweb" title="Pick several from the merchant’s website">🌐 Add from website</button>' +
       '<button class="btn small" type="button" data-bka="libup">⬆ Upload</button></div>' +
       (ph.length ? '<div class="bk-lib">' + ph.map((x, i) => { const used = inUse(x.u);
         return '<div class="bk-ph" data-pi="' + i + '" title="' + esc(x.l || '') + '"><img src="' + esc(x.u) + '" alt="" loading="lazy">' +
-          (used.length ? '<i class="bk-used">' + used.map(u => u === 'banner' ? 'Banner' : 'Lifestyle').join(' · ') + '</i>' : '') +
+          (used.length ? '<i class="bk-used">' + used.join(' · ') + '</i>' : '') +
           '<div class="bk-pa"><button type="button" data-bka="usebanner" title="Make this the banner">Banner</button><button type="button" data-bka="uselife" title="Make this the lifestyle photo">Lifestyle</button>' +
           '<button type="button" data-bka="libdel" title="Remove from the library">✕</button></div></div>'; }).join('') + '</div>' : '') + '</div>';
   }
@@ -1684,13 +1717,36 @@
   }
   async function bkSet(f, slot, v) {
     try {
-      kits[f.id] = await SIBrand.set(f.id, slot, v);
+      if (lsN(slot)) {
+        const arr = ((kits[f.id] || {}).lifestyles || []).slice(), i = lsN(slot) - 2;
+        while (arr.length < Math.max(2, i + 1)) arr.push('');
+        arr[i] = v || '';
+        kits[f.id] = await SIBrand.setList(f.id, 'lifestyles', arr);
+      } else kits[f.id] = await SIBrand.set(f.id, slot, v);
       if (slot === 'main') {
         f.logo_path = kits[f.id].main || null;
         const act = SIsb.getActiveFolder(); if (act && act.id === f.id) { SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path }); hub({ type: 'active' }); }
       }
       renderDetail(); toast(v ? 'Saved to the brand kit' : 'Removed from the brand kit');
     } catch (x) { toast(x.message || String(x)); }
+  }
+  async function useImage(f, slot, u) {
+    const k = kits[f.id] || {}, old = slotVal(k, slot);
+    if (old && old !== u && !(k.photos || []).some(x => x.u === old)) { try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).concat([{ u: old, l: 'Previous ' + slotLabel(slot).toLowerCase() }])); } catch (x) {} }
+    return bkSet(f, slot, u);
+  }
+  function libPick(f, slot) {
+    const ph = (kits[f.id] || {}).photos || [];
+    if (!ph.length) return toast('The Photo library is empty: add photos with 🌐 Add from website or ⬆ Upload first');
+    const cur = slotVal(kits[f.id] || {}, slot), w = document.createElement('div'); w.className = 'wpk';
+    w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🖼 ' + esc(slotLabel(slot)) + ' from the Photo library</b><span>' + ph.length + ' saved</span><button class="btn small" type="button" data-x>Close</button></div>' +
+      '<div class="wpk-g">' + ph.map((x, i) => '<button type="button" data-i="' + i + '"' + (x.u === cur ? ' class="on"' : '') + ' title="Use this one"><img src="' + esc(x.u) + '" alt="" loading="lazy">' + esc(String(x.l || '').slice(0, 48)) + '</button>').join('') + '</div></div>';
+    document.body.appendChild(w);
+    w.addEventListener('click', e => {
+      if (e.target === w || e.target.closest('[data-x]')) return w.remove();
+      const b = e.target.closest('[data-i]'), x = b && ph[+b.dataset.i]; if (!x) return;
+      w.remove(); if (x.u !== cur) useImage(f, slot, x.u);
+    });
   }
   $('bkit').addEventListener('toggle', e => { try { localStorage.setItem('si_bkit_open', e.target.open ? '1' : '0'); } catch (x) {} });
   $('bkit').addEventListener('click', async e => {
@@ -1699,23 +1755,29 @@
     if (!f) return;
     if (b.dataset.bka === 'up') { const inp = $('bkFile'); inp.dataset.slot = slot; inp.click(); }
     if (b.dataset.bka === 'web') return webPick(f, slot);
+    if (b.dataset.bka === 'lib') return libPick(f, slot);
+    if (b.dataset.bka === 'lsadd' || b.dataset.bka === 'lsdrop') {
+      const arr = (k.lifestyles || []).slice(); while (arr.length < 2) arr.push('');
+      if (b.dataset.bka === 'lsadd') { if (arr.length >= 12) return toast('That’s the most lifestyle blocks a kit can hold'); arr.push(''); }
+      else arr.splice(lsN(slot) - 2, 1);
+      try { kits[f.id] = await SIBrand.setList(f.id, 'lifestyles', arr); renderDetail(); } catch (x) { toast(x.message || String(x)); }
+      return;
+    }
     if (b.dataset.bka === 'libweb') return webPick(f, 'photos');
     if (b.dataset.bka === 'prodweb') return webPick(f, 'products');
     if (b.dataset.bka === 'libup') { const inp = $('bkFile'); inp.dataset.slot = 'photos'; inp.multiple = true; inp.click(); return; }
     const ph = b.closest('[data-pi]'), photo = ph && (k.photos || [])[+ph.dataset.pi];
     if (photo && (b.dataset.bka === 'usebanner' || b.dataset.bka === 'uselife')) {
-      const to = b.dataset.bka === 'usebanner' ? 'banner' : 'lifestyle', old = k[to];
       // The photo it replaces goes into the library, so nothing is lost.
-      if (old && old !== photo.u && !(k.photos || []).some(x => x.u === old)) { try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).concat([{ u: old, l: 'Previous ' + to }])); } catch (x) {} }
-      return bkSet(f, to, photo.u);
+      return useImage(f, b.dataset.bka === 'usebanner' ? 'banner' : 'lifestyle', photo.u);
     }
     if (photo && b.dataset.bka === 'libdel') {
       if (!confirm('Remove this photo from ' + f.name + '’s photo library?' + (k.banner === photo.u || k.lifestyle === photo.u ? '\n\nIt stays the ' + (k.banner === photo.u ? 'banner' : 'lifestyle photo') + ' until you pick another.' : ''))) return;
       try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).filter(x => x !== photo)); renderDetail(); toast('Removed from the photo library'); } catch (x) { toast(x.message || String(x)); }
       return;
     }
-    if (b.dataset.bka === 'del') { if (confirm('Remove the ' + SIBrand.SLOTS.find(s => s.k === slot).label.toLowerCase() + ' from ' + f.name + '’s brand kit?')) bkSet(f, slot, ''); }
-    if (b.dataset.bka === 'copy') { try { await navigator.clipboard.writeText(k[slot]); toast('Image link copied'); } catch (x) { prompt('Image link:', k[slot]); } }
+    if (b.dataset.bka === 'del') { if (confirm('Remove the ' + slotLabel(slot).toLowerCase() + ' from ' + f.name + '’s brand kit?')) bkSet(f, slot, ''); }
+    if (b.dataset.bka === 'copy') { const v = slotVal(k, slot); try { await navigator.clipboard.writeText(v); toast('Image link copied'); } catch (x) { prompt('Image link:', v); } }
     if (b.dataset.bka === 'pal') {
       if (!SIBrand.palette) return;
       const p = await SIBrand.palette(k.main || k.lock || k.secondary || k.hero || '');
@@ -1744,7 +1806,7 @@
       } catch (x) { toast(x.message || 'Couldn’t read that image'); }
       return;
     }
-    try { bkSet(f, slot, await bkShrink(file, BK_MAX[slot] || 1200)); } catch (x) { toast('Couldn’t read that image'); }
+    try { bkSet(f, slot, await bkShrink(file, BK_MAX[lsN(slot) ? 'lifestyle' : slot] || 1200)); } catch (x) { toast('Couldn’t read that image'); }
   });
 
   // ── 📋 Brief: the merchant's call-prep facts, saved on the folder (merchants.brand.brief) so the
@@ -1799,7 +1861,7 @@
     const b = briefs[f.id];
     if (!b) { el.innerHTML = '<summary>📋 Brief <span class="n">loading…</span></summary>'; briefLoad(f.id).then(v => { briefs[f.id] = v; if (openId === f.id) renderBrief(f); }, () => { briefs[f.id] = { failed: true }; if (openId === f.id) renderBrief(f); }); return; }
     let open = true; try { open = localStorage.getItem('si_brief_open') !== '0'; } catch (e) {}
-    el.open = open;
+    el.open = el.closest('.pslot') ? true : open;
     const n = briefFilled(b);
     el.innerHTML = '<summary>📋 Brief <span class="n">' + n + ' of ' + BRIEF_FIELDS.length + (b.updatedAt ? ' · updated ' + esc(ago(b.updatedAt)) + (b.updatedBy ? ' by ' + esc(who(b.updatedBy)) : '') : '') + '</span></summary>' +
       '<div class="bk-note">' + (b.failed ? 'Couldn’t load the brief (sign in?).' : 'Call-prep facts for this merchant. Recon fills these in; edit anything, it saves as you type.') + '</div>' +
@@ -1810,6 +1872,7 @@
         '<button class="btn small primary" type="button" data-bract="push" title="Copies the brief and opens the deal in HubSpot: click Create note, then paste (⌘V)">⤴ Copy + open deal</button></div>' +
       '<div class="br-st"><span class="br-msg">' + esc(briefStatus) + '</span></div>';
     el.querySelectorAll('textarea').forEach(briefFit);
+    panelCounts();
   }
   function briefFit(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 420) + 'px'; }
   function briefSetStatus(msg) { briefStatus = msg; const s = document.querySelector('#brief .br-msg'); if (s) s.textContent = msg; }
