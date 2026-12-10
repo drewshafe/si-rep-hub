@@ -79,6 +79,8 @@
   .kitrow { margin-bottom:18px; }
   @media (max-width:1000px) { .kitrow { grid-template-columns:minmax(0, 1fr); } }
   .bk-t.bk-wide { grid-column:1 / -1; }
+  .rm .slnk { color:var(--accent); font-weight:700; text-decoration:none; }
+  .rm .slnk:hover { text-decoration:underline; }
   .bk-trio { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
   .bk-t.bk-mini { background:rgba(127,127,160,.04); }
   .bk-libh { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; }
@@ -432,6 +434,7 @@
         (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
         (s.kind === 'roi' && rows.length ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
+          '<button class="btn small" type="button" data-act="optshort" title="Copy a short link to the ticked scenario' + (picks.length > 1 ? 's (options tabs, view only)' : ' (the merchant can save changes)') + '">🔗 Short link</button>' +
           '<button class="btn small" type="button" data-act="optopen" title="Open in a new window">↗</button>' +
           '<button class="btn small danger" type="button" data-act="optdel" title="Delete the ticked calculators (only the rep who created one can delete it)">🗑 Delete' + (picks.length > 1 ? ' (' + picks.length + ')' : '') + '</button></div>' : '') +
         (mk.length ? '<div class="optbar on"><span class="hint">' + (mkPicks.length ? mkPicks.length + ' mockup' + (mkPicks.length > 1 ? 's' : '') + ' ticked' : 'Tick the mockups to customize') + '</span>' +
@@ -514,8 +517,9 @@
       const pos = picks.indexOf(r.id);
       return '<div class="row" data-kind="roi" data-id="' + esc(r.id) + '"><input type="checkbox" class="pick" data-act="pick" title="Include in the merchant options link"' + (pos >= 0 ? ' checked' : '') + '>' +
         '<span class="ord' + (pos >= 0 ? ' on' : '') + '">' + (pos >= 0 ? pos + 1 : '') + '</span><div class="rt"><div class="rn">' + esc(r.title || r.merchant || 'Scenario') + '</div>' +
-        '<div class="rm">' + (r.updated_by === 'merchant' ? 'Merchant edited · ' : '') + esc(ago(r.updated_at)) + '</div></div>' +
+        '<div class="rm">' + (r.updated_by === 'merchant' ? 'Merchant edited · ' : '') + esc(ago(r.updated_at)) + (shortOf([r.id]) ? ' · <a class="slnk" href="' + esc(CALC + shortOf([r.id]).slug) + '" target="_blank" rel="noopener" title="Short merchant link">🔗 /' + esc(shortOf([r.id]).slug) + '</a>' : '') + '</div></div>' +
         '<button class="btn small ghost" type="button" data-act="rename" title="Rename — also the tab label on a multi-option link">✎</button>' +
+        '<button class="btn small" type="button" data-act="short" title="Copy a short merchant link (…/si-roi-calculator/name-code). The merchant can save changes from it.">🔗 Short</button>' +
         '<button class="btn small primary" type="button" data-act="load">Load</button><button class="btn small" type="button" data-act="view" title="Open the branded proposal">↗</button></div>';
     }
     // Uploaded / linked docs have no form state to load — they just open.
@@ -945,6 +949,7 @@
   function showList() { editing = false; styling = null; openId = null; $('detailView').hidden = true; $('listView').hidden = false; renderList(); }
   function showFolder(id) {
     openId = id; picks = []; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
+    loadShorts(id).then(() => { if (openId === id && !editing) renderDetail(); });
     $('listView').hidden = true; $('unfiled').hidden = true; $('detailView').hidden = false; renderDetail(); scrollTo(0, 0);
     loadLayout(id).then(() => { if (openId === id && !editing) renderDetail(); });
   }
@@ -984,6 +989,40 @@
     }
   });
   const optLink = () => CALC + 'proposal.html?ids=' + picks.join(',');
+  // ── Short merchant links (short-links.sql): CALC + 'allbirds-7k2q' → one calc (merchant can save) or
+  // several (options tabs). The name part is editable; the random code keeps the link private. ──
+  const shorts = {};   // folder id → [{ slug, ids }] (null: short-links.sql not run yet)
+  async function loadShorts(id) {
+    try {
+      const c = await SIsb.client();
+      const { data, error } = await c.from('short_links').select('slug, ids').eq('merchant_ref', id).order('created_at', { ascending: false });
+      if (error) throw error;
+      shorts[id] = data || [];
+    } catch (x) { shorts[id] = null; }
+  }
+  const shortOf = ids => (shorts[openId] || []).find(x => (x.ids || []).join(',') === ids.join(','));
+  const slugify = t => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  const shortCode = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint8Array(4); crypto.getRandomValues(r); return [...r].map(v => a[v % a.length]).join(''); };
+  async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch (x) { prompt('Copy this link:', t); } }
+  async function makeShort(ids) {
+    const f = folders.find(x => x.id === openId); if (!f || !ids.length) return;
+    if (shorts[f.id] === undefined) await loadShorts(f.id);
+    if (shorts[f.id] === null) return toast('Short links need a one-time setup: run si-rep-hub/short-links.sql in Supabase');
+    const had = shortOf(ids);
+    if (had) return copyText(CALC + had.slug, 'Short link copied: /' + had.slug);
+    const code = shortCode();
+    let name = prompt('Name for the link (letters, numbers, dashes). A short code is added so only people you send it to can open it:\n\n' + CALC.replace(/^https:\/\//, '') + '<name>-' + code, slugify(f.name) || 'merchant');
+    if (name === null) return;
+    name = slugify(name) || slugify(f.name) || 'merchant';
+    const c = await SIsb.client();
+    for (let i = 0; i < 3; i++) {
+      const slug = name + '-' + (i ? shortCode() : code);
+      const { error } = await c.from('short_links').insert({ slug: slug, ids: ids, merchant_ref: f.id });
+      if (!error) { (shorts[f.id] = shorts[f.id] || []).unshift({ slug: slug, ids: ids.slice() }); renderDetail(); return copyText(CALC + slug, 'Short link copied: /' + slug + (ids.length > 1 ? ' (' + ids.length + ' options)' : '')); }
+      if (error.code !== '23505') return toast('Couldn’t make the short link: ' + (error.message || error));
+    }
+    toast('Couldn’t find a free name. Try another.');
+  }
   $('sections').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     if (b.dataset.act === 'optcopy' && picks.length) {
@@ -991,6 +1030,8 @@
       return;
     }
     if (b.dataset.act === 'optopen' && picks.length) { window.open(optLink(), '_blank', 'noopener'); return; }
+    if (b.dataset.act === 'optshort' && picks.length) return makeShort(picks.slice());
+    if (b.dataset.act === 'short') { const row = b.closest('[data-id]'); if (row) return makeShort([row.dataset.id]); return; }
     if (b.dataset.act === 'optdel' && picks.length) return deleteCalcs();
     if (b.dataset.act === 'mkcustom' && mkPicks.length) return customize('checkout', { ids: mkPicks.slice() });
     if (b.dataset.act === 'kitcustom') return customize(b.closest('[data-sec]').dataset.sec);
