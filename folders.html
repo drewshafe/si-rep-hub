@@ -26,6 +26,8 @@
 
   /* top bar */
   .top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .top .scope { border:1px solid var(--line); border-radius:9px; padding:7px 9px; background:var(--card); color:var(--ink); font:inherit; font-size:13px; }
+  .owner { display:inline-block; font-size:11px; font-weight:700; color:#5a4bd1; background:#efedff; border-radius:999px; padding:1px 8px; margin-right:6px; vertical-align:1px; }
   .top h1 { font-size:22px; font-weight:800; letter-spacing:-.01em; margin-right:auto; }
   .search { flex:0 1 300px; min-width:180px; border:1px solid var(--line); border-radius:8px; padding:8px 12px; background:var(--card); color:var(--ink); }
   .search:focus, .field input:focus { outline:none; border-color:var(--accent); }
@@ -232,12 +234,13 @@
     <h1>📁 Merchant Folders</h1>
     <input class="search" id="search" placeholder="🔎 Search merchants…" autocomplete="off">
     <label class="chk"><input type="checkbox" id="showArchived"> Show archived</label>
+    <select class="scope" id="scope" hidden title="Hub admins can see every rep’s folders"><option value="mine">👤 My folders</option><option value="all">👥 All reps</option></select>
     <button class="btn primary" id="newBtn" type="button">＋ New folder</button>
     <div class="acct" id="acct"></div>
   </div>
 
   <div id="signin" class="empty" hidden>
-    <b>Sign in to see your team’s merchant folders</b>
+    <b>Sign in to see your merchant folders</b>
     Same login as the calculators’ ☁ Cloud Save and Merchant Vault.<br><br>
     <button class="btn primary" id="signinBtn" type="button">Sign in with a magic link</button>
   </div>
@@ -308,14 +311,19 @@
   let roiDraft = ''; // pasted ROI calc link not yet saved (survives re-renders)
 
   // ── data ──
+  // Each rep has their own folders. Hub admins can switch to 👥 All reps (Supabase allows them to read every folder).
+  let scopeAll = false; try { scopeAll = localStorage.getItem('si_folders_scope') === 'all'; } catch (e) {}
+  const showAll = () => isAdmin && scopeAll;
+  const mine = x => !x || !x.rep_id || !user || x.rep_id === user.id;
   async function loadAll() {
     const [f, a, c] = await Promise.all([
-      SIsb.listFolders({ includeArchived: true }),
+      SIsb.listFolders({ includeArchived: true, all: showAll() }),
       SIsb.listAssets(),
-      SIsb.listConfigs()
+      SIsb.listConfigs({ all: true })
     ]);
-    folders = f; assets = a; scenarios = c.filter(x => x.merchant_ref); unfiled = c.filter(x => !x.merchant_ref);
+    folders = f; assets = a; scenarios = c.filter(x => x.merchant_ref); unfiled = c.filter(x => !x.merchant_ref && mine(x));
   }
+  const ownerTag = f => mine(f) ? '' : '<span class="owner" title="' + esc(f.rep_email || 'Another rep') + '’s folder">👤 ' + esc(who(f.rep_email) || 'another rep') + '</span>';
   const itemsFor = id => ({
     roi: scenarios.filter(x => x.merchant_ref === id),
     ...Object.fromEntries(SECTIONS.filter(s => s.kind !== 'roi').map(s => [s.kind, assets.filter(a => a.merchant_ref === id && a.kind === s.kind)]))
@@ -339,7 +347,7 @@
       const chips = SECTIONS.map(s => it[s.kind].length ? '<span class="cnt">' + it[s.kind].length + ' ' + SHORT[s.kind] + '</span>' : '').join('');
       return '<div class="fcard' + (active && active.id === f.id ? ' is-active' : '') + (f.archived ? ' is-archived' : '') + '" data-id="' + esc(f.id) + '">' +
         (active && active.id === f.id ? '<span class="badge">Active</span>' : f.archived ? '<span class="badge" style="color:var(--muted);background:#f1f2f7">Archived</span>' : '') +
-        '<div class="fhead">' + logoHtml(f) + '<div style="min-width:0"><div class="fname">' + esc(f.name) + '</div><div class="fsub">' + esc(f.domain || 'Updated ' + ago(new Date(lastTouched(f)).toISOString())) + '</div></div></div>' +
+        '<div class="fhead">' + logoHtml(f) + '<div style="min-width:0"><div class="fname">' + esc(f.name) + '</div><div class="fsub">' + ownerTag(f) + esc(f.domain || 'Updated ' + ago(new Date(lastTouched(f)).toISOString())) + '</div></div></div>' +
         '<div class="counts">' + (chips || '<span class="cnt none">No saves yet</span>') + '</div></div>';
     }).join('') : '<div class="empty" style="grid-column:1/-1"><b>' + (q ? 'No folders match “' + esc(q) + '”' : 'No merchant folders yet') + '</b>' + (q ? '' : 'Click ＋ New folder to create the first one.') + '</div>';
     // ROI scenarios saved before folders existed (no merchant_ref) — file them in one click.
@@ -357,7 +365,7 @@
     const active = SIsb.getActiveFolder(), isActive = active && active.id === f.id;
     const site = f.domain ? (/^https?:/i.test(f.domain) ? f.domain : 'https://' + f.domain) : '';
     $('dhead').innerHTML = logoHtml(f) +
-      '<div class="dtitle"><h2>' + esc(f.name) + '</h2>' + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(f.domain) + ' ↗</a>' : '<span class="fsub">No store URL</span>') + '</div>' +
+      '<div class="dtitle"><h2>' + esc(f.name) + '</h2>' + ownerTag(f) + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(f.domain) + ' ↗</a>' : '<span class="fsub">No store URL</span>') + '</div>' +
       (isActive ? '<button class="btn" type="button" disabled>✓ Active merchant</button>' : '<button class="btn primary" type="button" data-act="activate">Set as active merchant</button>') +
       '<button class="btn" type="button" data-act="edit">✎ Edit details</button>' +
       '<button class="btn' + (editing ? ' primary' : '') + '" type="button" data-act="customize">' + (editing ? '✓ Done customizing' : '🎨 Customize') + '</button>' +
@@ -818,6 +826,12 @@
   $('backBtn').addEventListener('click', showList);
   $('search').addEventListener('input', renderList);
   $('showArchived').addEventListener('change', renderList);
+  $('scope').addEventListener('change', async e => {
+    scopeAll = e.target.value === 'all';
+    try { localStorage.setItem('si_folders_scope', scopeAll ? 'all' : 'mine'); } catch (x) {}
+    try { await loadAll(); } catch (x) { toast('Couldn’t load folders: ' + (x.message || x)); }
+    openId ? renderDetail() : renderList();
+  });
   $('newBtn').addEventListener('click', () => folderForm(null));
   $('dhead').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1115,7 +1129,7 @@
       if (!user) throw new Error('Sign in to Merchant Folders first');
       if (!folders.length) await loadAll();
       const k = String(name || '').trim().toLowerCase();
-      return folders.find(x => String(x.name || '').trim().toLowerCase() === k) || null;
+      return folders.find(x => mine(x) && String(x.name || '').trim().toLowerCase() === k) || null;
     },
     async list() {
       if (!user) throw new Error('Sign in to Merchant Folders first');
@@ -1648,7 +1662,7 @@
         else if (logoCleared) logoUrl = null;
         let saved;
         if (f) {
-          if (name.toLowerCase() !== f.name.toLowerCase() && folders.some(x => x.id !== f.id && x.name.toLowerCase() === name.toLowerCase())) throw new Error('Another folder already uses that name.');
+          if (name.toLowerCase() !== f.name.toLowerCase() && folders.some(x => x.id !== f.id && x.rep_id === f.rep_id && x.name.toLowerCase() === name.toLowerCase())) throw new Error('Another folder already uses that name.');
           saved = await SIsb.updateFolder(f.id, { name: name, domain: domain || null, logoUrl: logoUrl });
           Object.assign(f, saved);
           if (kits[f.id]) kits[f.id].main = f.logo_path || '';
@@ -1683,7 +1697,8 @@
     if (user) $('soBtn').onclick = async () => { await SIsb.signOut(); location.reload(); };
     $('newBtn').hidden = !user;
     if (!user) { $('signin').hidden = false; opReady(); return; }
-    loadLayoutSettings();
+    await loadLayoutSettings();
+    $('scope').hidden = !isAdmin; $('scope').value = showAll() ? 'all' : 'mine';
     try { await loadAll(); }
     catch (x) { $('listView').hidden = false; $('grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><b>Couldn’t load folders</b>' + esc(x.message || x) + '</div>'; opReady(); return; }
     const want = (location.hash.match(/f=([\w-]+)/) || [])[1];
