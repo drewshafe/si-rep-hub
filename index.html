@@ -1928,6 +1928,15 @@
                 activate(toolId);
                 if (frames[toolId] && tool) frames[toolId].src = _withTheme(tool.url) + (_withTheme(tool.url).includes('?') ? '&' : '?') + 'asset=' + encodeURIComponent(d.id);
             }
+            // 🎨 Customize from a folder block: the tool opens for the active merchant with its Brand kit applied
+            // (Checkout Experience: the ticked mockups loaded; Info Lightboxes: a new lightbox in the ✏️ Design canvas).
+            if (d.type === 'customize' && FOLDER_KIND_TOOL[d.kind]) {
+                const toolId = FOLDER_KIND_TOOL[d.kind], tool = TOOLS.find(t => t.id === toolId);
+                const ids = (Array.isArray(d.ids) ? d.ids : []).filter(x => /^[0-9a-f-]{36}$/i.test(String(x)));
+                const q = d.kind === 'checkout' ? (ids.length ? 'mockups=' + ids.join(',') : '') : d.kind === 'lightbox' ? 'lightbox=kit' : 'kit=1';
+                activate(toolId);
+                if (frames[toolId] && tool && q) { const u = _withTheme(tool.url); frames[toolId].src = u + (u.includes('?') ? '&' : '?') + q; }
+            }
         });
 
         function activate(id, updateHash = true) {

@@ -215,6 +215,9 @@
   .lnk { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--page); color:var(--ink); font-weight:600; font-size:13px; text-decoration:none; max-width:100%; }
   .lnk span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lnk:hover { border-color:var(--accent); color:var(--accent); }
+  .lnk .lico { width:16px; height:16px; flex:0 0 16px; object-fit:contain; border-radius:3px; }
+  .lnk small { font-weight:500; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex-shrink:1000; }
+  .optbar .btn[disabled] { opacity:.45; cursor:default; }
   .lnk-ed { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) auto; gap:6px; margin-bottom:6px; }
   .lnk-ed input, .bfield { border:1px solid var(--line); border-radius:7px; padding:6px 9px; background:var(--page); color:var(--ink); font-size:12.5px; min-width:0; width:100%; }
   .btext { white-space:pre-wrap; line-height:1.55; font-size:13.5px; }
@@ -301,6 +304,7 @@
 
   let user = null, folders = [], assets = [], scenarios = [], unfiled = [], openId = null;
   let picks = [];   // ROI scenario ids ticked for the options link, in pick order (= tab order)
+  let mkPicks = []; // Checkout Experience mockups (uploaded / linked) ticked for 🎨 Customize Mockup(s)
   let roiDraft = ''; // pasted ROI calc link not yet saved (survives re-renders)
 
   // ── data ──
@@ -371,17 +375,66 @@
   // One built-in section's content (its saves, upload / link buttons, ROI tools).
   function sectionInner(s, it, b) {
       const rows = it[s.kind];
+      const acts = (DOC_KINDS[s.kind] ? '<button class="btn small" type="button" data-act="upload" title="' + (MOCKUP_KINDS[s.kind] ? 'Upload an existing mockup (PDF or image)' : 'Upload an existing PDF or Word file') + '">⬆ Upload</button><button class="btn small" type="button" data-act="addlink" title="' + (MOCKUP_KINDS[s.kind] ? 'File a link to an existing mockup (e.g. Figma)' : 'File a link to an existing doc (e.g. Google Doc)') + '">🔗 Add link</button>' : '') +
+        (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
+          '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') +
+        (s.kind === 'roi' ? '<button class="btn small primary" type="button" data-act="calcnew" title="A blank calculator for the call, branded with this folder’s look (or its Brand kit logo and colors) and saved here. The link is copied.">+ New calculator</button>' : '') +
+        (KIT_TOOLS[s.kind] ? '<button class="btn small primary" type="button" data-act="kitcustom" title="' + esc(KIT_TOOLS[s.kind].title) + '">' + esc(KIT_TOOLS[s.kind].label) + '</button>' : '');
+      const mk = s.kind === 'checkout' ? rows.filter(r => r.source === 'upload' || r.source === 'link') : [];
       return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length ? ' <span class="n">' + rows.length + '</span>' : '') +
-        (DOC_KINDS[s.kind] ? '<span class="docacts"><button class="btn small" type="button" data-act="upload" title="' + (MOCKUP_KINDS[s.kind] ? 'Upload an existing mockup (PDF or image)' : 'Upload an existing PDF or Word file') + '">⬆ Upload</button><button class="btn small" type="button" data-act="addlink" title="' + (MOCKUP_KINDS[s.kind] ? 'File a link to an existing mockup (e.g. Figma)' : 'File a link to an existing doc (e.g. Google Doc)') + '">🔗 Add link</button>' +
-          (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
-            '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') + '</span>' : '') +
-        (s.kind === 'roi' ? '<span class="docacts"><button class="btn small primary" type="button" data-act="calcnew" title="A blank calculator for the call, branded with this folder’s look (or its Brand kit logo and colors) and saved here. The link is copied.">+ New calculator</button></span>' : '') + '</h3>' +
+        (acts ? '<span class="docacts">' + acts + '</span>' : '') + '</h3>' +
         (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
         (s.kind === 'roi' && rows.length ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
-          '<button class="btn small" type="button" data-act="optopen" title="Open in a new window">↗</button></div>' : '') +
+          '<button class="btn small" type="button" data-act="optopen" title="Open in a new window">↗</button>' +
+          '<button class="btn small danger" type="button" data-act="optdel" title="Delete the ticked calculators (only the rep who created one can delete it)">🗑 Delete' + (picks.length > 1 ? ' (' + picks.length + ')' : '') + '</button></div>' : '') +
+        (mk.length ? '<div class="optbar on"><span class="hint">' + (mkPicks.length ? mkPicks.length + ' mockup' + (mkPicks.length > 1 ? 's' : '') + ' ticked' : 'Tick the mockups to customize') + '</span>' +
+          '<button class="btn small primary" type="button" data-act="mkcustom"' + (mkPicks.length ? '' : ' disabled') + ' title="Opens Checkout Experience with the ticked mockups loaded, one merchant view each">🎨 Customize Mockup' + (mkPicks.length > 1 ? 's (' + mkPicks.length + ')' : '(s)') + '</button></div>' : '') +
         (s.kind === 'roi' ? '<div class="roiadd"><input class="roilink" type="url" placeholder="Paste an ROI calc link to keep its numbers…" value="' + esc(roiDraft) + '" autocomplete="off">' +
           '<button class="btn small primary" type="button" data-act="roisave">Save link</button></div>' : '');
+  }
+  // 🎨 Customize: opens the tool for the active merchant with its Brand kit applied (the Hub passes ?kit=1).
+  const KIT_TOOLS = {
+    email: { label: '🎨 Customize from Brand kit', title: 'Opens Email Automation with this merchant’s name, Brand kit logo and colors' },
+    claim: { label: '🎨 Customize from Brand kit', title: 'Opens the Claim Wizard with this merchant’s name, Brand kit logo, colors and banner' },
+    lightbox: { label: '🎨 Customize from Brand kit', title: 'Opens a new Info lightbox in Checkout Experience with this merchant’s Brand kit lock, banner and colors' },
+    faq: { label: '🎨 Customize FAQ + policies', title: 'Opens the FAQ tool for this merchant: reads its FAQ, shipping and returns pages from the store URL, with the Brand kit logo and colors' }
+  };
+  // ── Related links: known links get a set label + logo (the demo-booked-recon layout) ──
+  // Slack channels by id; a thread in another channel takes its #name from the label, if any.
+  const SLACK_CH = { C07RYAX1H7D: 'custom-deck', C0C1THBDR7T: 'custom-deck-2', C07LV5TM59U: 'product-questions', C05JXECDQTU: 'implementation', C0BRXNB0P9N: 'contracts' };
+  // Slack → Workflows → "Custom Deck and Mockup Req" (posts in #custom-deck-2).
+  const DECK_WF = 'https://slack.com/shortcuts/Ft08TSRPH4N5/0a2c3ec3f4f96bb653fa9569ade61716';
+  function linkKind(url) {
+    const u = String(url || '');
+    if (/^https:\/\/([\w-]+\.)?slack\.com\//i.test(u)) return 'slack';
+    if (/^https:\/\/([\w-]+\.)?hubspot\.com\//i.test(u)) return 'hubspot';
+    if (/^https:\/\/(rooms\.shipinsure\.io|([\w-]+\.)?teamaligned\.com)\//i.test(u)) return 'room';
+    if (/^https:\/\/([\w-]+\.)?brandfetch\.com\//i.test(u)) return 'brandfetch';
+    return '';
+  }
+  // → { label, sub, icon }: the set label for a known link (a label already in that form is kept),
+  // with any other label the rep typed shown after it.
+  function linkFace(l, f) {
+    const url = safeUrl(l.url) || '', k = linkKind(url), typed = String(l.label || '').trim();
+    const keep = re => re.test(typed) ? typed : '';
+    if (k === 'slack') {
+      const id = (/\/archives\/([A-Z0-9]+)/i.exec(url) || [])[1] || '', hash = (/#([\w-]+)/.exec(typed) || [])[1] || '';
+      const ch = SLACK_CH[String(id).toUpperCase()] || hash;
+      const label = keep(/^SLACK:/i) || 'SLACK: ' + (ch ? '#' + ch : 'thread');
+      return { label, sub: typed && typed !== label && !keep(/^SLACK:/i) && typed.replace('#' + hash, '').trim() ? typed : '', icon: 'icons/slack.png' };
+    }
+    if (k === 'hubspot') { const label = keep(/^HUBSPOT:/i) || 'HUBSPOT: ' + ((f && f.name) || 'Deal'); return { label, sub: typed !== label && !keep(/^HUBSPOT:/i) ? typed : '', icon: 'icons/hubspot.png' }; }
+    if (k === 'room') return { label: 'DEMO ROOM', sub: typed && !/^DEMO ROOM$/i.test(typed) ? typed : '', icon: (f && f.logo_path) || '' };
+    if (k === 'brandfetch') return { label: 'BRANDFETCH', sub: url.replace(/^https:\/\/(www\.)?/i, '').replace(/[?#].*$/, ''), icon: 'icons/brandfetch.png' };
+    return { label: typed || url.replace(/^https?:\/\//, ''), sub: '', icon: '' };
+  }
+  // The Slack block gets the deck / mockup request button: the links block with a Slack link
+  // (else the first links block).
+  function isSlackBlock(b) {
+    const blocks = (cur && cur.blocks || []).filter(x => x.type === 'links' && !x.hidden);
+    const hasSlack = x => (x.links || []).some(l => linkKind(safeUrl(l.url)) === 'slack');
+    return hasSlack(b) || (!blocks.some(hasSlack) && blocks[0] === b);
   }
   // Saves whose link opens on a phone or a desktop: the choice is saved in the save (data.device).
   const DEV_KINDS = { demo: 1, lightbox: 1, faq: 1 };
@@ -420,7 +473,9 @@
     }
     // Uploaded / linked docs have no form state to load — they just open.
     if (r.source === 'upload' || r.source === 'link') {
-      return '<div class="row" data-kind="' + s.kind + '" data-id="' + esc(r.id) + '"><div class="rt"><div class="rn">' + (r.source === 'upload' ? '📎 ' : '🔗 ') + esc(r.title || 'Untitled') + '</div>' +
+      return '<div class="row" data-kind="' + s.kind + '" data-id="' + esc(r.id) + '">' +
+        (s.kind === 'checkout' ? '<input type="checkbox" class="pick" data-act="mkpick" title="Include in 🎨 Customize Mockup(s)"' + (mkPicks.includes(r.id) ? ' checked' : '') + '>' : '') +
+        '<div class="rt"><div class="rn">' + (r.source === 'upload' ? '📎 ' : '🔗 ') + esc(r.title || 'Untitled') + '</div>' +
         '<div class="rm">' + (r.source === 'upload' ? 'Uploaded' : 'Linked') + ' · ' + esc(who(r.updated_by_email || r.rep_email)) + ' · ' + esc(ago(r.updated_at)) + '</div></div>' +
         '<button class="btn small ghost" type="button" data-act="rename" title="Rename">✎</button>' +
         '<button class="btn small primary" type="button" data-act="opendoc">Open ↗</button>' +
@@ -561,10 +616,14 @@
     const head = '<h3>' + iconOf(b, TYPE_EMOJI[b.type]) + ' ' + esc(b.title || TYPE_LABEL[b.type]) + '</h3>';
     if (b.type === 'links') {
       const links = b.links || [];
-      if (editing) return head + links.map((l, i) => '<div class="lnk-ed" data-i="' + i + '"><input data-lf="label" value="' + esc(l.label || '') + '" placeholder="Label (e.g. Shared Drive)"><input data-lf="url" value="' + esc(l.url || '') + '" placeholder="https://…"><button class="btn small ghost" type="button" data-bact="lnkdel" title="Remove">✕</button></div>').join('') +
+      const f = folders.find(x => x.id === openId);
+      if (editing) return head + links.map((l, i) => '<div class="lnk-ed" data-i="' + i + '"><input data-lf="label" value="' + esc(l.label || '') + '" placeholder="' + esc(linkKind(safeUrl(l.url)) ? 'Auto: ' + linkFace(l, f).label : 'Label (e.g. Shared Drive)') + '"><input data-lf="url" value="' + esc(l.url || '') + '" placeholder="https://…"><button class="btn small ghost" type="button" data-bact="lnkdel" title="Remove">✕</button></div>').join('') +
         '<button class="btn small" type="button" data-bact="lnkadd">＋ Add link</button>';
       const ok = links.filter(l => safeUrl(l.url));
-      return head + (ok.length ? '<div class="lnks">' + ok.map(l => '<a class="lnk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener" title="' + esc(safeUrl(l.url)) + '"><span>' + esc(l.label || safeUrl(l.url).replace(/^https?:\/\//, '')) + '</span> ↗</a>').join('') + '</div>' : '<div class="none">No links yet. Click 🎨 Customize to add some.</div>');
+      const deck = isSlackBlock(b) ? '<span class="docacts"><a class="btn small primary" href="' + DECK_WF + '" target="_blank" rel="noopener" title="Opens the Custom Deck and Mockup Req workflow in Slack (posts in #custom-deck-2)">🎨 Request deck / mockup</a></span>' : '';
+      return head.replace('</h3>', deck + '</h3>') + (ok.length ? '<div class="lnks">' + ok.map(l => { const x = linkFace(l, f);
+        return '<a class="lnk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener" title="' + esc(safeUrl(l.url)) + '">' + (x.icon ? '<img class="lico" src="' + esc(x.icon) + '" alt="">' : '') +
+          '<span>' + esc(x.label) + '</span>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + ' ↗</a>'; }).join('') + '</div>' : '<div class="none">No links yet. Click 🎨 Customize to add some.</div>');
     }
     if (b.type === 'text') return head + (editing ? '<textarea class="bfield" data-bf="text" placeholder="Notes for the team: next steps, contacts, context…">' + esc(b.text || '') + '</textarea>'
       : (b.text ? '<div class="btext">' + linkify(b.text) + '</div>' : '<div class="none">No notes yet.</div>'));
@@ -744,7 +803,7 @@
 
   function showList() { editing = false; styling = null; openId = null; $('detailView').hidden = true; $('listView').hidden = false; renderList(); }
   function showFolder(id) {
-    openId = id; picks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
+    openId = id; picks = []; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
     $('listView').hidden = true; $('unfiled').hidden = true; $('detailView').hidden = false; renderDetail(); scrollTo(0, 0);
     loadLayout(id).then(() => { if (openId === id && !editing) renderDetail(); });
   }
@@ -785,6 +844,9 @@
       return;
     }
     if (b.dataset.act === 'optopen' && picks.length) { window.open(optLink(), '_blank', 'noopener'); return; }
+    if (b.dataset.act === 'optdel' && picks.length) return deleteCalcs();
+    if (b.dataset.act === 'mkcustom' && mkPicks.length) return customize('checkout', { ids: mkPicks.slice() });
+    if (b.dataset.act === 'kitcustom') return customize(b.closest('[data-sec]').dataset.sec);
     if (b.dataset.act === 'upload' || b.dataset.act === 'addlink') return addDoc(b.closest('[data-sec]').dataset.sec, b.dataset.act);
     if (b.dataset.act === 'fathom') return onePagerFromCall();
     if (b.dataset.act === 'opnew') return openOnePager({});
@@ -794,6 +856,11 @@
     if (b.dataset.act === 'pick') {
       const i = picks.indexOf(id);
       if (b.checked && i < 0) picks.push(id); else if (!b.checked && i >= 0) picks.splice(i, 1);
+      renderDetail(); return;
+    }
+    if (b.dataset.act === 'mkpick') {
+      const i = mkPicks.indexOf(id);
+      if (b.checked && i < 0) mkPicks.push(id); else if (!b.checked && i >= 0) mkPicks.splice(i, 1);
       renderDetail(); return;
     }
     if (b.dataset.act === 'rename') return renameRow(row, kind, id);
@@ -833,6 +900,30 @@
       } catch (x) { toast('Couldn’t delete: ' + (x.message || x)); }
     }
   });
+
+  // 🗑 Delete the ticked ROI calculators. RLS lets only the creator delete one, so check what's left.
+  async function deleteCalcs() {
+    const ids = picks.slice(), one = scenarios.find(x => x.id === ids[0]);
+    if (!confirm(ids.length > 1 ? 'Delete these ' + ids.length + ' calculators? Their links stop working. This can’t be undone.'
+      : 'Delete “' + ((one && (one.title || one.merchant)) || 'this calculator') + '”? Its link stops working. This can’t be undone.')) return;
+    for (const id of ids) { try { await SIsb.deleteConfig(id); } catch (x) {} }
+    let left;
+    try { left = new Set((await SIsb.listConfigs()).map(x => x.id)); } catch (x) { toast('Couldn’t check the delete: ' + (x.message || x)); return; }
+    const gone = ids.filter(id => !left.has(id)), kept = ids.length - gone.length;
+    scenarios = scenarios.filter(x => !gone.includes(x.id));
+    picks = picks.filter(id => left.has(id));
+    renderDetail();
+    toast(gone.length ? 'Deleted ' + gone.length + ' calculator' + (gone.length > 1 ? 's' : '') + (kept ? '. ' + kept + ' not deleted: only the rep who created a calculator can delete it' : '')
+      : 'Not deleted: only the rep who created a calculator can delete it', kept ? 4500 : 2200);
+  }
+  // 🎨 Customize: make this folder the active merchant, then the Hub opens the tool with the Brand kit applied.
+  function customize(kind, extra) {
+    const f = folders.find(x => x.id === openId); if (!f) return;
+    SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path });
+    hub(Object.assign({ type: 'customize', kind: kind }, extra || {}));
+    if (parent === window) return toast('Open the Rep Hub to customize in its tabs');
+    if (kind === 'faq' && !f.domain) toast('Add ' + f.name + '’s store URL (✎ Edit folder) so the FAQ tool can read its pages', 4000);
+  }
 
   // ── Paste an ROI calc link into the folder ──
   // Short cloud links (?id= / ?ids=) file the existing scenario(s); long param links become a new scenario.
