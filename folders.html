@@ -66,6 +66,35 @@
   .bkit .bk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; padding-bottom:16px; }
   .bk-t { border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:7px; min-width:0; }
   .bk-pv { height:84px; border-radius:8px; background:repeating-conic-gradient(#eceef4 0% 25%, #f8f9fc 0% 50%) 0 0/12px 12px; display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-size:22px; }
+  .dgrp + .dgrp { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  .sec h4.dgrp-h { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 8px; display:flex; align-items:center; gap:8px; }
+  .sec h4.dgrp-h .n { color:var(--accent); background:var(--accent-soft); border-radius:20px; padding:1px 7px; font-size:11px; letter-spacing:0; }
+  .sec h4.dgrp-h .docacts { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; text-transform:none; letter-spacing:0; min-width:0; }
+  .blk.bt-heading { background:none; border:0; box-shadow:none; padding:14px 2px 0; }
+  .blk.bt-heading h3.hd { margin:0; font-size:15px; font-weight:900; letter-spacing:.12em; color:var(--blk-ink, var(--ink)); border-bottom:2px solid var(--blk-ink, var(--accent)); padding-bottom:6px; }
+  .blk.bt-heading h3.hd small { font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--muted); }
+  #detailView.editing .blk.bt-heading { border:1px dashed var(--line); border-radius:12px; padding:10px 12px; }
+  .kitrow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
+  .kitrow > .bkit { margin-top:0; margin-bottom:0; min-width:0; }
+  .kitrow { margin-bottom:18px; }
+  @media (max-width:1000px) { .kitrow { grid-template-columns:minmax(0, 1fr); } }
+  .bk-t.bk-wide { grid-column:1 / -1; }
+  .bk-trio { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+  .bk-t.bk-mini { background:rgba(127,127,160,.04); }
+  .bk-libh { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; }
+  .bk-libh b { font-size:12.5px; } .bk-libh span { font-size:12px; color:var(--muted); flex:1; min-width:120px; }
+  .bk-lib { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; }
+  .bk-ph { position:relative; border-radius:8px; overflow:hidden; aspect-ratio:16/10; background:#f0f1f6; }
+  .bk-ph img { width:100%; height:100%; object-fit:cover; display:block; }
+  .bk-used { position:absolute; left:5px; top:5px; font-style:normal; font-size:10px; font-weight:800; background:#5a4bd1; color:#fff; border-radius:999px; padding:1px 7px; }
+  .bk-pa { position:absolute; inset:auto 0 0 0; display:flex; gap:3px; padding:4px; background:linear-gradient(transparent, rgba(0,0,0,.6)); opacity:0; transition:opacity .15s; }
+  .bk-ph:hover .bk-pa, .bk-ph:focus-within .bk-pa { opacity:1; }
+  .bk-pa button { flex:1; border:0; border-radius:6px; padding:3px 4px; font:inherit; font-size:11px; font-weight:700; background:rgba(255,255,255,.92); color:#1d2240; cursor:pointer; }
+  .bk-pa button:last-child { flex:0 0 auto; }
+  @media (hover:none) { .bk-pa { opacity:1; } }
+  @media (max-width:620px) { .bk-trio { grid-template-columns:1fr; } }
+  .wpk-g button.on { border-color:#5a4bd1; box-shadow:0 0 0 2px #5a4bd1; }
+  .wpk-g button.had { opacity:.55; }
   .bk-pv img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
   .bk-pv.wide img { width:100%; height:100%; object-fit:cover; }
   .bk-l { font-size:12.5px; font-weight:700; }
@@ -262,8 +291,8 @@
   <div id="detailView" hidden>
     <button class="back" id="backBtn" type="button">← All folders</button>
     <div class="dhead" id="dhead"></div>
-    <details class="bkit" id="bkit"></details>
-    <details class="bkit brief" id="brief"></details>
+    <div class="kitrow"><details class="bkit" id="bkit"></details>
+    <details class="bkit brief" id="brief"></details></div>
     <div id="editbar"></div>
     <div class="sections" id="sections"></div>
   </div>
@@ -385,7 +414,8 @@
     $('dhead').style.background = cur.head.bg || ''; $('dhead').style.color = cur.head.ink || ''; $('dhead').classList.toggle('inked', !!cur.head.ink);
     $('detailView').classList.toggle('editing', editing);
     $('editbar').innerHTML = editing ? editbarHtml() : '';
-    $('sections').innerHTML = cur.blocks.map(b => blockHtml(b, it)).join('');
+    const colSet = editing ? new Set() : collapsedSet(); let under = false;
+    $('sections').innerHTML = cur.blocks.map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
     fillDevices();
   }
   // One built-in section's content (its saves, upload / link buttons, ROI tools).
@@ -514,9 +544,22 @@
   // without one use the default: yours ("Use as default"), else the team's (published by a hub admin),
   // else the built-in grid. Block ids: a section's kind, or b-xxxxxx for custom blocks.
   const WIDTHS = [[2, '⅓'], [3, '½'], [4, '⅔'], [6, 'Full']];
-  const TYPE_LABEL = { links: 'Links', text: 'Notes', embed: 'Embed' };
-  const TYPE_EMOJI = { links: '🔗', text: '📝', embed: '🎬' };
-  const BUILTIN = () => ({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) });
+  const TYPE_LABEL = { links: 'Links', text: 'Notes', embed: 'Embed', heading: 'Section header' };
+  const TYPE_EMOJI = { links: '🔗', text: '📝', embed: '🎬', heading: '' };
+  // Group blocks: several built-in sections shown together in one card, each keeping its own buttons.
+  // The sections inside a group are hidden as separate cards (unhide them in 🎨 Customize to split them out).
+  const GROUPS = [{ id: 'docs', label: 'Docs', emoji: '📄', kids: ['proposal', 'msa', 'mnda'] }];
+  const groupOf = b => b && b.type === 'group' && GROUPS.find(g => g.id === b.id);
+  function addGroups(L) {
+    GROUPS.forEach(g => {
+      if (L.blocks.some(b => b.id === g.id)) return;
+      const at = L.blocks.findIndex(b => g.kids.includes(b.id));
+      L.blocks.forEach(b => { if (g.kids.includes(b.id)) b.hidden = true; });
+      L.blocks.splice(at < 0 ? L.blocks.length : at, 0, { id: g.id, type: 'group', w: 3 });
+    });
+    return L;
+  }
+  const BUILTIN = () => addGroups({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) });
   const MY_DEFAULT_KEY = 'si_folder_layout_default';
   const clone = o => JSON.parse(JSON.stringify(o));
   let teamDefault = null, isAdmin = false, layoutCol = true;
@@ -555,9 +598,10 @@
     L = clone(L && Array.isArray(L.blocks) ? L : BUILTIN());
     L.v = 1; L.head = L.head || {};
     const kinds = new Set(SECTIONS.map(s => s.kind)), seen = new Set();
-    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : TYPE_LABEL[b.type]));
+    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : TYPE_LABEL[b.type]));
     SECTIONS.forEach(s => { if (!seen.has(s.kind)) L.blocks.push({ id: s.kind, type: 'section', w: 2 }); });
-    L.blocks.forEach(b => { if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
+    addGroups(L);
+    L.blocks.forEach(b => { if (b.type === 'heading') b.w = 6; else if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
     return L;
   }
   const layoutOf = id => normalize(folderLayouts[id] || baseDefault());
@@ -623,6 +667,7 @@
     const h = cur.head || {};
     return '<div class="editbar"><span class="etitle">🎨 Customizing</span>' +
       '<span class="ehint">Drag ⠿ to move a card · drag its right edge (or pick ⅓ ½ ⅔ Full) to resize · 🎨 to rename and recolor · 👁 to hide</span>' +
+      '<button class="btn small" type="button" data-eact="add" data-type="heading" title="A full-width section header (e.g. DEMO DESIGN) to group the cards under it">＋ Header</button>' +
       '<button class="btn small" type="button" data-eact="add" data-type="links">＋ Links</button>' +
       '<button class="btn small" type="button" data-eact="add" data-type="text">＋ Notes</button>' +
       '<button class="btn small" type="button" data-eact="add" data-type="embed">＋ Embed</button>' +
@@ -637,11 +682,11 @@
       WIDTHS.map(([w, l]) => '<button type="button" data-bact="width" data-w="' + w + '" class="' + (b.w === w ? 'on' : '') + '" title="' + l + ' width">' + l + '</button>').join('') +
       '<span class="sep"></span><button type="button" data-bact="style" class="' + (styling === b.id ? 'on' : '') + '" title="Rename and recolor">🎨</button>' +
       '<button type="button" data-bact="hide" title="' + (b.hidden ? 'Show this card' : 'Hide this card') + '">' + (b.hidden ? '🙈' : '👁') + '</button>' +
-      (b.type !== 'section' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
+      (b.type !== 'section' && b.type !== 'group' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
       '<span class="bresize" data-bact="resize" title="Drag to resize"></span>';
   }
   function styleHtml(b) {
-    const s = SECTIONS.find(x => x.kind === b.id);
+    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || (b.type === 'heading' ? { label: 'Section header' } : null);
     const color = (f, v, d) => '<span class="brow"><input type="color" data-bf="' + f + '" value="' + esc(v || d) + '"><button class="btn small ghost" type="button" data-bact="clr" data-f="' + f + '">' + (v ? 'Default' : 'Default ✓') + '</button></span>';
     return '<div class="bstyle">' +
       '<label>Title</label><input type="text" data-bf="title" value="' + esc(b.title || '') + '" placeholder="' + esc(s ? s.label : TYPE_LABEL[b.type]) + '">' +
@@ -656,6 +701,8 @@
       '</div>';
   }
   function customInner(b) {
+    if (b.type === 'heading') return '<h3 class="hd">' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + '<span>' + esc(b.title || 'New section') + '</span>' +
+      (editing ? '<small>Use 🎨 to rename it</small>' : '') + '</h3>';
     const head = '<h3>' + iconOf(b, TYPE_EMOJI[b.type]) + ' ' + esc(b.title || TYPE_LABEL[b.type]) + '</h3>';
     if (b.type === 'links') {
       const links = b.links || [];
@@ -699,13 +746,20 @@
   }
   function blockHtml(b, it) {
     if (b.hidden && !editing) return '';
-    const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id);
+    const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id), g = groupOf(b);
     const style = (b.bg ? 'background:' + b.bg + ';' + inksFor(b.bg) : '') + (b.ink ? '--blk-ink:' + b.ink + ';' : '');
     const col = !editing && collapsedSet().has(b.id);
-    let inner = s ? sectionInner(s, it, b) : customInner(b);
+    let inner = g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
     if (!editing) inner = inner.replace('</h3>', '<button class="bcol" type="button" data-bcol title="' + (col ? 'Expand' : 'Collapse') + '" aria-expanded="' + !col + '">▾</button></h3>');
-    return '<div class="sec blk w' + b.w + (b.hidden ? ' is-hidden' : '') + (col ? ' collapsed' : '') + '" data-bid="' + esc(b.id) + '"' + (s ? ' data-sec="' + s.kind + '"' : '') + (style ? ' style="' + esc(style) + '"' : '') + '>' +
+    return '<div class="sec blk bt-' + b.type + ' w' + b.w + (b.hidden ? ' is-hidden' : '') + (col ? ' collapsed' : '') + '" data-bid="' + esc(b.id) + '"' + (s ? ' data-sec="' + s.kind + '"' : '') + (style ? ' style="' + esc(style) + '"' : '') + '>' +
       (editing ? toolsHtml(b) : '') + inner + (editing && styling === b.id ? styleHtml(b) : '') + '</div>';
+  }
+  // A group card (📄 Docs): one header, then each section with its own title, count, buttons and rows.
+  function groupInner(g, it, b) {
+    const n = g.kids.reduce((t, k) => t + it[k].length, 0);
+    return '<h3>' + iconOf(b, g.emoji) + ' ' + esc(b.title || g.label) + (n ? ' <span class="n">' + n + '</span>' : '') + '</h3>' +
+      g.kids.map(k => { const s = SECTIONS.find(x => x.kind === k), kb = (cur && cur.blocks.find(x => x.id === k)) || { id: k };
+        return '<div class="dgrp" data-sec="' + k + '">' + sectionInner(s, it, { id: k, title: kb.title }).replace('<h3>', '<h4 class="dgrp-h">').replace(/<\/h3>/, '</h4>') + '</div>'; }).join('');
   }
   // A card with its own background gets text that reads on it, in either theme.
   function inksFor(bg) {
@@ -735,9 +789,10 @@
     const act = btn.dataset.eact;
     if (act === 'done') { editing = false; styling = null; renderDetail(); return; }
     if (act === 'add') {
-      const t = btn.dataset.type, b = { id: 'b-' + Math.random().toString(36).slice(2, 8), type: t, w: t === 'embed' ? 6 : 3 };
+      const t = btn.dataset.type, b = { id: 'b-' + Math.random().toString(36).slice(2, 8), type: t, w: t === 'embed' || t === 'heading' ? 6 : 3 };
+      if (t === 'heading') { b.title = 'New section'; styling = b.id; }
       if (t === 'links') b.links = [{ label: '', url: '' }];
-      cur.blocks.unshift(b); styling = null; renderDetail(); queueSave();
+      cur.blocks.unshift(b); if (t !== 'heading') styling = null; renderDetail(); queueSave();
       const el = $('sections').querySelector('[data-bid="' + b.id + '"]'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); const i = el.querySelector('input, textarea'); if (i) i.focus(); }
       return;
     }
@@ -785,6 +840,7 @@
     const h = e.target.closest('.blk > h3'); if (!h) return;
     if (!e.target.closest('[data-bcol]') && e.target.closest('button, a, input, select, label')) return;
     const blk = h.parentNode, col = toggleCollapsed(blk.dataset.bid);
+    if (blk.classList.contains('bt-heading')) return renderDetail();   // a header folds the blocks under it
     blk.classList.toggle('collapsed', col);
     const btn = h.querySelector('[data-bcol]'); if (btn) { btn.title = col ? 'Expand' : 'Collapse'; btn.setAttribute('aria-expanded', String(!col)); }
   });
@@ -1387,16 +1443,39 @@
     const n = SIBrand.SLOTS.filter(s => k[s.k]).length;
     el.innerHTML = '<summary>🎨 Brand kit <span class="n">' + n + ' of ' + SIBrand.SLOTS.length + '</span></summary>' +
       '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.') + '</div>' +
-      '<div class="bk-grid">' + SIBrand.SLOTS.map(s => {
-        const v = k[s.k] || '';
-        return '<div class="bk-t" data-bk="' + s.k + '"><div class="bk-pv' + (s.k === 'banner' || s.k === 'lifestyle' ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
+      '<div class="bk-grid">' + SIBrand.SLOTS.filter(s => !PHOTO_SLOTS.includes(s.k) || s.k === PHOTO_SLOTS[0]).map(s =>
+        s.k === PHOTO_SLOTS[0] ? photoTile(k) : slotTile(s, k)).join('') + colorsTile(k) + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
+  }
+  // One tile per image slot (also used, smaller, inside the photo tile).
+  function slotTile(s, k, mini) {
+
+    const v = k[s.k] || '';
+    return '<div class="bk-t' + (mini ? ' bk-mini' : '') + '" data-bk="' + s.k + '"><div class="bk-pv' + (s.k === 'banner' || s.k === 'lifestyle' ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
           '<div class="bk-l">' + esc(s.label) + '</div><div class="bk-h">' + esc(s.hint) + '</div><div class="bk-a">' +
           (s.k === 'lock' ? '<button class="btn small primary" type="button" data-bka="build" title="Their logo inside the ShipInsure lock">🔒 Build</button>' : '') +
           (s.k === 'lifestyle' || s.k === 'product' ? '<button class="btn small primary" type="button" data-bka="web" title="Pick one from the merchant’s website (needs the store URL on the folder)">🌐 From website</button>' : '') +
+          (s.k === 'product' ? '<button class="btn small" type="button" data-bka="prodweb" title="Save several of the store’s products (best sellers first). The Claim Wizard offers them for its demo order.">🛍 Products' + ((k.products || []).length ? ' (' + k.products.length + ')' : '') + '</button>' : '') +
           '<button class="btn small" type="button" data-bka="up">⬆ ' + (v ? 'Replace' : 'Upload') + '</button>' +
           (v ? '<button class="btn small ghost" type="button" data-bka="copy" title="Copy the image link">🔗</button><button class="btn small ghost" type="button" data-bka="del" title="Remove">✕</button>' : '') +
           '</div></div>';
-      }).join('') + colorsTile(k) + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
+  }
+  // Hero logo + Banner + Lifestyle photo in one tile, with the photo library under them: extra photos saved
+  // from the store or uploaded, each one click from being the banner or the lifestyle photo. The three
+  // slots stay exactly what the tools use today; the library only adds options.
+  const PHOTO_SLOTS = ['hero', 'banner', 'lifestyle'];
+  function photoTile(k) {
+    const ph = k.photos || [], inUse = u => ['banner', 'lifestyle'].filter(x => k[x] === u);
+    return '<div class="bk-t bk-wide"><div class="bk-l">Hero, banner &amp; lifestyle photos</div>' +
+      '<div class="bk-h">Each tool uses these three. Save more photos to the library below and make any of them the banner or lifestyle photo.</div>' +
+      '<div class="bk-trio">' + PHOTO_SLOTS.map(x => slotTile(SIBrand.SLOTS.find(s => s.k === x), k, true)).join('') + '</div>' +
+      '<div class="bk-libh"><b>Photo library</b><span>' + (ph.length ? ph.length + ' saved' : 'Extra banner / hero options') + '</span>' +
+      '<button class="btn small primary" type="button" data-bka="libweb" title="Pick several from the merchant’s website">🌐 Add from website</button>' +
+      '<button class="btn small" type="button" data-bka="libup">⬆ Upload</button></div>' +
+      (ph.length ? '<div class="bk-lib">' + ph.map((x, i) => { const used = inUse(x.u);
+        return '<div class="bk-ph" data-pi="' + i + '" title="' + esc(x.l || '') + '"><img src="' + esc(x.u) + '" alt="" loading="lazy">' +
+          (used.length ? '<i class="bk-used">' + used.map(u => u === 'banner' ? 'Banner' : 'Lifestyle').join(' · ') + '</i>' : '') +
+          '<div class="bk-pa"><button type="button" data-bka="usebanner" title="Make this the banner">Banner</button><button type="button" data-bka="uselife" title="Make this the lifestyle photo">Lifestyle</button>' +
+          '<button type="button" data-bka="libdel" title="Remove from the library">✕</button></div></div>'; }).join('') + '</div>' : '') + '</div>';
   }
   // Brand colors: primary + accent, used by the tools (lightbox border, second text color, …).
   function colorsTile(k) {
@@ -1454,7 +1533,7 @@
     const best = cols.find(c => /best-?sell|bestseller|top-?sell|most-popular/.test((c.handle || '').toLowerCase()));
     if (best) { try { const b = (await getJSON(origin + '/collections/' + encodeURIComponent(best.handle) + '/products.json?limit=30')).products || []; const ids = new Set(b.map(p => p.id)); prods = b.concat(prods.filter(p => !ids.has(p.id))); } catch (e) {} }
     prods = prods.filter(p => p && p.title && !WEB_SKIP.test(p.title));
-    prods.forEach(p => { const im = (p.images || [])[0]; if (im && im.src) out.product.push({ u: im.src, l: p.title + (best && out.product.length < 30 ? '' : '') }); });
+    prods.forEach(p => { const im = (p.images || [])[0]; if (im && im.src) out.product.push({ u: im.src, l: p.title, price: ((p.variants || [])[0] || {}).price || '', url: p.handle ? origin + '/products/' + p.handle : '' }); });
     cols.forEach(c => { if (c.image && c.image.src) out.lifestyle.push({ u: c.image.src, l: 'Collection · ' + (c.title || c.handle) }); });
     prods.slice(0, 40).forEach(p => (p.images || []).slice(1, 6).forEach(im => { if (im && im.src) out.lifestyle.push({ u: im.src, l: p.title }); }));
     return out;
@@ -1508,10 +1587,13 @@
   async function webPick(f, slot) {
     if (!f.domain) return toast('Add ' + f.name + '’s store URL first (✎ Edit folder)');
     const origin = 'https://' + String(f.domain).replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    const isProd = slot === 'product', label = isProd ? 'Product photo' : 'Lifestyle photo';
+    const multi = slot === 'photos' || slot === 'products', isProd = slot === 'product' || slot === 'products';
+    const label = slot === 'photos' ? 'Photos for the library' : slot === 'products' ? 'Products' : isProd ? 'Product photo' : 'Lifestyle photo';
+    const kit = kits[f.id] || {}, had = new Set((slot === 'photos' ? (kit.photos || []).map(x => x.u) : slot === 'products' ? (kit.products || []).map(x => x.img) : []).map(u => String(u).replace(/[?#].*$/, '')));
     const w = document.createElement('div'); w.className = 'wpk';
     w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🌐 ' + esc(label) + ' from ' + esc(f.domain) + '</b><span id="wpkNote">Looking at the store…</span><button class="btn small" type="button" data-x>Close</button></div><div class="wpk-g' + (isProd ? ' prod' : '') + '" id="wpkG"><div class="wpk-m">Finding images…</div></div></div>';
     document.body.appendChild(w);
+    if (multi) w.querySelector('[data-x]').insertAdjacentHTML('beforebegin', '<button class="btn small primary" type="button" data-save disabled>Save selected</button>');
     w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-x]')) w.remove(); });
     const seen = new Set(), list = [], key = u => String(u).replace(/[?#].*$/, '').replace(/_\d+x\d*(?=\.)/, '');
     const add = arr => (arr || []).forEach(x => { const k = key(x.u); if (x.u && !seen.has(k)) { seen.add(k); list.push(x); } });
@@ -1529,9 +1611,28 @@
       try { const c = await claudeImages(origin); const before = list.length; isProd ? add(c.product) : list.unshift(...c.lifestyle.filter(x => !seen.has(key(x.u)) && seen.add(key(x.u)))); paint((shop.shopify ? 'From the store’s products, collections and home page.' : 'From the store’s home page.') + (list.length === before ? '' : '')); }
       catch (e) { paint(list.length ? 'From the store’s products and collections (couldn’t read the home page).' : 'Couldn’t read ' + f.domain + '. Upload one instead.'); }
     }
+    const picked = new Set();
+    if (multi) new MutationObserver(() => $('wpkG') && $('wpkG').querySelectorAll('[data-i]').forEach(b => { b.classList.toggle('on', picked.has(+b.dataset.i)); const x = list[+b.dataset.i]; b.classList.toggle('had', !!x && had.has(String(x.u).replace(/[?#].*$/, ''))); })).observe($('wpkG'), { childList: true });
+    if (multi) w.querySelector('[data-save]').addEventListener('click', async e => {
+      const btn = e.currentTarget, xs = [...picked].map(i => list[i]).filter(Boolean); if (!xs.length) return;
+      btn.disabled = true; $('wpkNote').textContent = 'Saving ' + xs.length + '…';
+      try {
+        if (slot === 'products') {
+          const add = xs.map(x => ({ img: sized(x.u, 800), name: x.l || '', price: x.price || '', url: x.url || '' }));
+          const keep = (kit.products || []).filter(p => !add.some(a => a.img.replace(/[?#].*$/, '') === String(p.img).replace(/[?#].*$/, '')));
+          kits[f.id] = await SIBrand.setList(f.id, 'products', add.concat(keep));
+        } else {
+          const add = [];
+          for (const x of xs) { let v = sized(x.u, BK_MAX.lifestyle); try { const r = await fetch(v); if (r.ok) v = await bkShrink(await r.blob(), BK_MAX.lifestyle); } catch (er) {} add.push({ u: v, l: x.l || '' }); }
+          kits[f.id] = await SIBrand.setList(f.id, 'photos', (kit.photos || []).concat(add));
+        }
+        w.remove(); renderDetail(); toast('Saved ' + xs.length + ' to the brand kit');
+      } catch (x) { btn.disabled = false; $('wpkNote').textContent = x.message || String(x); }
+    });
     $('wpkG').addEventListener('click', async e => {
       const b = e.target.closest('[data-i]'); if (!b) return;
       const x = list[+b.dataset.i]; if (!x) return;
+      if (multi) { const i = +b.dataset.i; picked.has(i) ? picked.delete(i) : picked.add(i); b.classList.toggle('on', picked.has(i)); const sv = w.querySelector('[data-save]'); sv.disabled = !picked.size; sv.textContent = picked.size ? 'Save ' + picked.size + ' selected' : 'Save selected'; return; }
       $('wpkNote').textContent = 'Saving it to the brand kit…';
       // Copied into the brand kit's own storage (sized for its slot); if the store won't hand the file over, its link is kept.
       let v = sized(x.u, BK_MAX[slot] || 1600);
@@ -1557,6 +1658,21 @@
     if (!f) return;
     if (b.dataset.bka === 'up') { const inp = $('bkFile'); inp.dataset.slot = slot; inp.click(); }
     if (b.dataset.bka === 'web') return webPick(f, slot);
+    if (b.dataset.bka === 'libweb') return webPick(f, 'photos');
+    if (b.dataset.bka === 'prodweb') return webPick(f, 'products');
+    if (b.dataset.bka === 'libup') { const inp = $('bkFile'); inp.dataset.slot = 'photos'; inp.multiple = true; inp.click(); return; }
+    const ph = b.closest('[data-pi]'), photo = ph && (k.photos || [])[+ph.dataset.pi];
+    if (photo && (b.dataset.bka === 'usebanner' || b.dataset.bka === 'uselife')) {
+      const to = b.dataset.bka === 'usebanner' ? 'banner' : 'lifestyle', old = k[to];
+      // The photo it replaces goes into the library, so nothing is lost.
+      if (old && old !== photo.u && !(k.photos || []).some(x => x.u === old)) { try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).concat([{ u: old, l: 'Previous ' + to }])); } catch (x) {} }
+      return bkSet(f, to, photo.u);
+    }
+    if (photo && b.dataset.bka === 'libdel') {
+      if (!confirm('Remove this photo from ' + f.name + '’s photo library?' + (k.banner === photo.u || k.lifestyle === photo.u ? '\n\nIt stays the ' + (k.banner === photo.u ? 'banner' : 'lifestyle photo') + ' until you pick another.' : ''))) return;
+      try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).filter(x => x !== photo)); renderDetail(); toast('Removed from the photo library'); } catch (x) { toast(x.message || String(x)); }
+      return;
+    }
     if (b.dataset.bka === 'del') { if (confirm('Remove the ' + SIBrand.SLOTS.find(s => s.k === slot).label.toLowerCase() + ' from ' + f.name + '’s brand kit?')) bkSet(f, slot, ''); }
     if (b.dataset.bka === 'copy') { try { await navigator.clipboard.writeText(k[slot]); toast('Image link copied'); } catch (x) { prompt('Image link:', k[slot]); } }
     if (b.dataset.bka === 'pal') {
@@ -1578,8 +1694,15 @@
       return bkColors(f, cur);
     }
     if (e.target.id !== 'bkFile') return;
-    const file = e.target.files[0], slot = e.target.dataset.slot, f = folders.find(x => x.id === openId); e.target.value = '';
+    const files = [...e.target.files], file = files[0], slot = e.target.dataset.slot, f = folders.find(x => x.id === openId); e.target.value = ''; e.target.multiple = false;
     if (!file || !f) return;
+    if (slot === 'photos') {
+      try {
+        const add = []; for (const fl of files.slice(0, 20)) add.push({ u: await bkShrink(fl, BK_MAX.lifestyle), l: fl.name.replace(/\.[a-z0-9]+$/i, '') });
+        kits[f.id] = await SIBrand.setList(f.id, 'photos', ((kits[f.id] || {}).photos || []).concat(add)); renderDetail(); toast('Added ' + add.length + ' to the photo library');
+      } catch (x) { toast(x.message || 'Couldn’t read that image'); }
+      return;
+    }
     try { bkSet(f, slot, await bkShrink(file, BK_MAX[slot] || 1200)); } catch (x) { toast('Couldn’t read that image'); }
   });
 

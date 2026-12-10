@@ -10,6 +10,9 @@
  *   SIBrand.set(folderId, k, v)   v = data: URL (uploaded first), a URL, or '' to clear → the new kit
  *   SIBrand.store(dataUrl)        → a public URL (signed in), else the data URL back
  *   kit.colors = { primary, accent } (brand.colors; set with SIBrand.set(id, 'colors', {...}))
+ *   kit.photos   = [{ u, l }]                    brand.photos: the photo library (extra banner / hero / lifestyle options)
+ *   kit.products = [{ img, name, price, url }]   brand.products: products saved from the store
+ *   SIBrand.setList(folderId, 'photos' | 'products', array) → the new kit (data: URLs in photos are uploaded first)
  *   kit.accentFallback             the folder's accent from its calculator branding (bld / cb)
  *   SIBrand.palette(url)           → the image's main colors, most used first (white / black / grey skipped)
  *   SIBrand.optimal(hexes, bg)     → { border, text }: the brand color for an accent bar, and one that
@@ -46,6 +49,8 @@
     const b = (r.data && r.data.brand) || {};
     out.main = (r.data && r.data.logo_path) || '';
     EXTRA.forEach(k => { out[k] = typeof b[k] === 'string' ? b[k] : ''; });
+    out.photos = (Array.isArray(b.photos) ? b.photos : []).filter(x => x && typeof x.u === 'string' && x.u);
+    out.products = (Array.isArray(b.products) ? b.products : []).filter(x => x && typeof x.img === 'string' && x.img);
     const col = b.colors || {};
     out.colors = { primary: HEX(col.primary), accent: HEX(col.accent) };
     const bb = ((r.data && r.data.bld) || {}).branding || {}, cb = ((r.data && r.data.cb) || {}).branding || {};
@@ -65,6 +70,24 @@
     if (cur.error) throw (missingCol(cur.error) ? new Error(NEED_SQL) : cur.error);
     const brand = Object.assign({}, (cur.data && cur.data.brand) || {});
     if (url) brand[k] = url; else delete brand[k];
+    const { error } = await c.from('merchants').update({ brand: brand, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw (missingCol(error) ? new Error(NEED_SQL) : error);
+    return get(id);
+  }
+  const LIST_MAX = { photos: 40, products: 24 };
+  async function setList(id, k, arr) {
+    if (!id) throw new Error('Pick a merchant folder first');
+    if (!LIST_MAX[k]) throw new Error('Unknown brand kit list: ' + k);
+    arr = (Array.isArray(arr) ? arr : []).slice(0, LIST_MAX[k]);
+    if (k === 'photos') {
+      arr = await Promise.all(arr.map(async x => ({ u: await store(x.u), l: String(x.l || '').slice(0, 120) })));
+      if (arr.some(x => /^data:/.test(x.u))) throw new Error('Sign in to save images to the brand kit');
+    } else arr = arr.map(x => ({ img: String(x.img || ''), name: String(x.name || '').slice(0, 160), price: String(x.price || ''), url: String(x.url || '') })).filter(x => /^https?:/.test(x.img));
+    const c = await SIsb.client();
+    const cur = await c.from('merchants').select('brand').eq('id', id).single();
+    if (cur.error) throw (missingCol(cur.error) ? new Error(NEED_SQL) : cur.error);
+    const brand = Object.assign({}, (cur.data && cur.data.brand) || {});
+    if (arr.length) brand[k] = arr; else delete brand[k];
     const { error } = await c.from('merchants').update({ brand: brand, updated_at: new Date().toISOString() }).eq('id', id);
     if (error) throw (missingCol(error) ? new Error(NEED_SQL) : error);
     return get(id);
@@ -142,5 +165,5 @@
     let text = contrast(border, bg) >= 4.5 ? border : contrast(border, bg) >= 2.2 ? tune(border) : (c.find(h => contrast(h, bg) >= 4.5 && hsl(h)[1] >= 0.15) || tune(border));
     return { border, text };
   }
-  window.SIBrand = { SLOTS, get, set, store, NEED_SQL, palette, optimal, colorsFor, contrast, HEX };
+  window.SIBrand = { SLOTS, get, set, setList, store, NEED_SQL, palette, optimal, colorsFor, contrast, HEX };
 })();
