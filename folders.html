@@ -218,6 +218,11 @@
   .lnk span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lnk:hover { border-color:var(--accent); color:var(--accent); }
   .lgrp + .lgrp { margin-top:12px; }
+  .blk h3 .lnkadd { margin-left:auto; text-transform:none; letter-spacing:0; }
+  .blk h3 .lnkadd + .bcol { margin-left:4px; }
+  .lnk-new { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .lnk-new[hidden] { display:none; }
+  .lnk-new input { flex:1 1 180px; min-width:0; border:1px solid var(--line); border-radius:8px; padding:7px 9px; font:inherit; font-size:13px; background:var(--card); color:var(--ink); }
   .lgrp-h { font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
   .lnks .btn { align-self:center; }
   .lnk .lico { width:16px; height:16px; flex:0 0 16px; object-fit:contain; border-radius:3px; }
@@ -518,6 +523,32 @@
   const folderLayouts = {};               // folder id → its saved layout (null = none saved)
   let editing = false, styling = null, cur = null, curFor = null, saveT = 0, lstatus = ['', false];
   const myDefault = () => { try { return JSON.parse(localStorage.getItem(MY_DEFAULT_KEY) || 'null'); } catch (e) { return null; } };
+  // A rep's own default only wins until the admin publishes a newer team default.
+  const baseDefault = () => { const m = myDefault(), t = teamDefault; return !m ? t : !t ? m : (t.ts || 0) > (m.ts || 0) ? t : m; };
+  // Admin push: a customized folder takes the default's structure (order, sizes, titles, colors, hidden)
+  // and keeps its own content (links, notes, embeds). Blocks only that folder has stay where they were.
+  const CONTENT_KEYS = ['links', 'text', 'url', 'h'];
+  function mergeLayout(F, D) {
+    F = normalize(F); D = normalize(D);
+    const fb = new Map(F.blocks.map(b => [b.id, b])), inD = new Set(D.blocks.map(b => b.id));
+    const out = D.blocks.map(d => { const f = fb.get(d.id), b = clone(d); if (f) CONTENT_KEYS.forEach(k => { if (k in f) b[k] = clone(f[k]); else delete b[k]; }); return b; });
+    F.blocks.forEach((b, i) => { if (!inD.has(b.id)) out.splice(Math.min(i, out.length), 0, clone(b)); });
+    return { v: 1, head: Object.keys(F.head || {}).length ? F.head : (D.head || {}), blocks: out, base: D.ts || 0 };
+  }
+  async function pushDefaultToCustomized(L) {
+    const c = await SIsb.client();
+    const { data, error } = await c.from('merchants').select('id, layout').not('layout', 'is', null);
+    if (error) throw error;
+    let done = 0, failed = 0;
+    for (let i = 0; i < data.length; i += 8) {
+      await Promise.all(data.slice(i, i + 8).map(async r => {
+        const M = mergeLayout(r.layout, L);
+        const { error: e } = await c.from('merchants').update({ layout: M }).eq('id', r.id);
+        if (e) failed++; else { done++; folderLayouts[r.id] = M; }
+      }));
+    }
+    return { done, failed };
+  }
   const localLayout = id => { try { return JSON.parse(localStorage.getItem('si_folder_layout_' + id) || 'null'); } catch (e) { return null; } };
   // Every built-in section appears exactly once (new ones join at the end); custom blocks keep their content.
   function normalize(L) {
@@ -529,7 +560,7 @@
     L.blocks.forEach(b => { if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
     return L;
   }
-  const layoutOf = id => normalize(folderLayouts[id] || myDefault() || teamDefault);
+  const layoutOf = id => normalize(folderLayouts[id] || baseDefault());
   async function loadLayout(id) {
     if (id in folderLayouts) return;
     if (layoutCol) {
@@ -632,6 +663,10 @@
       if (editing) return head + links.map((l, i) => '<div class="lnk-ed" data-i="' + i + '"><input data-lf="label" value="' + esc(l.label || '') + '" placeholder="' + esc(linkKind(safeUrl(l.url)) ? 'Auto: ' + linkFace(l, f).label : 'Label (e.g. Shared Drive)') + '"><input data-lf="url" value="' + esc(l.url || '') + '" placeholder="https://…"><button class="btn small ghost" type="button" data-bact="lnkdel" title="Remove">✕</button></div>').join('') +
         '<button class="btn small" type="button" data-bact="lnkadd">＋ Add link</button>';
       const ok = links.filter(l => safeUrl(l.url));
+      const vhead = head.replace('</h3>', '<button class="btn small lnkadd" type="button" data-lact="open" title="Add a link to this block">＋ Add link</button></h3>');
+      const addForm = '<form class="lnk-new" hidden><input name="url" inputmode="url" autocomplete="off" placeholder="Paste a link (https://…)" required>' +
+        '<input name="label" autocomplete="off" placeholder="Label (optional)" title="Slack, HubSpot, Demo Room and Brandfetch links label themselves">' +
+        '<button class="btn small primary" type="submit">Add</button><button class="btn small ghost" type="button" data-lact="cancel">Cancel</button></form>';
       // Related Deal Links: one block, in sections (Slack, HubSpot, Demo Room, Brandfetch, then any others),
       // whatever order the links were added in. The Slack section carries the deck / mockup request button.
       const lnk = l => { const x = linkFace(l, f);
@@ -640,11 +675,11 @@
       const slackBlk = isSlackBlock(b), by = k => ok.filter(l => linkKind(safeUrl(l.url)) === k);
       const groups = LINK_GROUPS.map(([k, name]) => [k, name, by(k)]);
       if (!slackBlk && groups.every(([k, , ls]) => k === '' || !ls.length))   // an ordinary links block: as before
-        return head + (ok.length ? '<div class="lnks">' + ok.map(lnk).join('') + '</div>' : '<div class="none">No links yet. Click 🎨 Customize to add some.</div>');
+        return vhead + (ok.length ? '<div class="lnks">' + ok.map(lnk).join('') + '</div>' : '<div class="none">No links yet. Click ＋ Add link to add one.</div>') + addForm;
       const deck = '<a class="btn small primary" href="' + DECK_WF + '" target="_blank" rel="noopener" title="Opens the Custom Deck and Mockup Req workflow in Slack (posts in #custom-deck-2)">🎨 Request deck / mockup</a>';
-      return head + groups.filter(([k, , ls]) => ls.length || (k === 'slack' && slackBlk)).map(([k, name, ls]) =>
+      return vhead + groups.filter(([k, , ls]) => ls.length || (k === 'slack' && slackBlk)).map(([k, name, ls]) =>
         '<div class="lgrp"><div class="lgrp-h">' + esc(name) + '</div><div class="lnks">' + ls.map(lnk).join('') +
-          (k === 'slack' && slackBlk ? deck : '') + '</div></div>').join('');
+          (k === 'slack' && slackBlk ? deck : '') + '</div></div>').join('') + addForm;
     }
     if (b.type === 'text') return head + (editing ? '<textarea class="bfield" data-bf="text" placeholder="Notes for the team: next steps, contacts, context…">' + esc(b.text || '') + '</textarea>'
       : (b.text ? '<div class="btext">' + linkify(b.text) + '</div>' : '<div class="none">No notes yet.</div>'));
@@ -709,10 +744,10 @@
     if (act === 'headreset') { cur.head = {}; renderDetail(); queueSave(); return; }
     if (act === 'reset') {
       if (!confirm('Reset this folder to the default layout? Its custom blocks will be removed.')) return;
-      cur = normalize(myDefault() || teamDefault); styling = null; await saveLayout(null); renderDetail(); return;
+      cur = normalize(baseDefault()); styling = null; await saveLayout(null); renderDetail(); return;
     }
     if (act === 'default') {
-      const L = clone(cur);
+      const L = clone(cur); L.ts = Date.now(); delete L.base;
       // Notes, links and embeds are usually about this merchant: offer to carry over just the blocks.
       const filled = L.blocks.some(b => (b.type === 'text' && b.text) || (b.type === 'embed' && b.url) || (b.type === 'links' && (b.links || []).some(l => l.url)));
       if (filled && !confirm('Include this folder’s notes, links and embeds in the default?\n\nOK = include them · Cancel = keep the blocks, but empty')) {
@@ -724,7 +759,14 @@
           const { error } = await c.from('hub_settings').upsert({ key: 'folder_layout', value: L }, { onConflict: 'key' });
           if (error) throw error;
           teamDefault = L; try { localStorage.removeItem(MY_DEFAULT_KEY); } catch (x) {}
-          setStatus('Published ✓ · this is now the team’s default folder layout');
+          setStatus('Published ✓ · every rep’s new and uncustomized folders now use this layout');
+          if (confirm('Also update folders that were already customized, for every rep?\n\nThey get this layout’s order, sizes, titles and colors. Each folder keeps its own links, notes and embeds.\n\nCancel = leave customized folders as they are.')) {
+            setStatus('Updating customized folders…');
+            const r = await pushDefaultToCustomized(L);
+            if (curFor && folderLayouts[curFor]) cur = normalize(folderLayouts[curFor]);
+            renderDetail();
+            setStatus('Published ✓ · ' + r.done + ' customized folder' + (r.done === 1 ? '' : 's') + ' updated' + (r.failed ? ' · ' + r.failed + ' couldn’t be updated' : ''), !!r.failed);
+          }
         } catch (x) { setStatus('Couldn’t publish: ' + (x.message || x), true); }
         return;
       }
@@ -745,6 +787,28 @@
     const blk = h.parentNode, col = toggleCollapsed(blk.dataset.bid);
     blk.classList.toggle('collapsed', col);
     const btn = h.querySelector('[data-bcol]'); if (btn) { btn.title = col ? 'Expand' : 'Collapse'; btn.setAttribute('aria-expanded', String(!col)); }
+  });
+  // ＋ Add link (view mode): add one link to a links block without opening Customize.
+  $('sections').addEventListener('click', e => {
+    const btn = e.target.closest('[data-lact]'); if (!btn || editing) return;
+    const fm = btn.closest('[data-bid]') && btn.closest('[data-bid]').querySelector('.lnk-new'); if (!fm) return;
+    if (btn.dataset.lact === 'open') {
+      const blk = btn.closest('.blk'); if (blk && blk.classList.contains('collapsed')) blk.querySelector('h3').click();
+      fm.hidden = false; fm.url.focus();
+    } else { fm.reset(); fm.hidden = true; }
+  });
+  $('sections').addEventListener('submit', async e => {
+    const fm = e.target.closest('.lnk-new'); if (!fm) return; e.preventDefault();
+    let url = fm.url.value.trim(); if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url;
+    let host = ''; try { host = new URL(url).hostname; } catch (x) {}
+    if (!safeUrl(url) || /\s/.test(url) || !host.includes('.')) { toast('That doesn’t look like a link. Paste a full web address.'); fm.url.focus(); return; }
+    const b = blockOf(fm); if (!b) return;
+    b.links = (b.links || []).filter(l => l && (l.url || l.label));
+    if (b.links.some(l => safeUrl(l.url) === safeUrl(url))) { toast('That link is already in this block.'); return; }
+    b.links.push({ label: fm.label.value.trim(), url: url });
+    const saving = saveLayout();   // stores the folder's layout first, so the re-render keeps the new link
+    renderDetail(); await saving;
+    toast(lstatus[1] ? lstatus[0] : 'Link added ✓');
   });
   // Block toolbars + edits.
   $('sections').addEventListener('click', e => {
