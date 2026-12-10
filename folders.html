@@ -217,6 +217,9 @@
   .lnk { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--page); color:var(--ink); font-weight:600; font-size:13px; text-decoration:none; max-width:100%; }
   .lnk span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lnk:hover { border-color:var(--accent); color:var(--accent); }
+  .lgrp + .lgrp { margin-top:12px; }
+  .lgrp-h { font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .lnks .btn { align-self:center; }
   .lnk .lico { width:16px; height:16px; flex:0 0 16px; object-fit:contain; border-radius:3px; }
   .lnk small { font-weight:500; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex-shrink:1000; }
   .optbar .btn[disabled] { opacity:.45; cursor:default; }
@@ -437,6 +440,7 @@
     if (k === 'brandfetch') return { label: 'BRANDFETCH', sub: url.replace(/^https:\/\/(www\.)?/i, '').replace(/[?#].*$/, ''), icon: 'icons/brandfetch.png' };
     return { label: typed || url.replace(/^https?:\/\//, ''), sub: '', icon: '' };
   }
+  const LINK_GROUPS = [['slack', 'Slack'], ['hubspot', 'HubSpot'], ['room', 'Demo Room'], ['brandfetch', 'Brandfetch'], ['', 'Other links']];
   // The Slack block gets the deck / mockup request button: the links block with a Slack link
   // (else the first links block).
   function isSlackBlock(b) {
@@ -628,10 +632,19 @@
       if (editing) return head + links.map((l, i) => '<div class="lnk-ed" data-i="' + i + '"><input data-lf="label" value="' + esc(l.label || '') + '" placeholder="' + esc(linkKind(safeUrl(l.url)) ? 'Auto: ' + linkFace(l, f).label : 'Label (e.g. Shared Drive)') + '"><input data-lf="url" value="' + esc(l.url || '') + '" placeholder="https://…"><button class="btn small ghost" type="button" data-bact="lnkdel" title="Remove">✕</button></div>').join('') +
         '<button class="btn small" type="button" data-bact="lnkadd">＋ Add link</button>';
       const ok = links.filter(l => safeUrl(l.url));
-      const deck = isSlackBlock(b) ? '<span class="docacts"><a class="btn small primary" href="' + DECK_WF + '" target="_blank" rel="noopener" title="Opens the Custom Deck and Mockup Req workflow in Slack (posts in #custom-deck-2)">🎨 Request deck / mockup</a></span>' : '';
-      return head.replace('</h3>', deck + '</h3>') + (ok.length ? '<div class="lnks">' + ok.map(l => { const x = linkFace(l, f);
+      // Related Deal Links: one block, in sections (Slack, HubSpot, Demo Room, Brandfetch, then any others),
+      // whatever order the links were added in. The Slack section carries the deck / mockup request button.
+      const lnk = l => { const x = linkFace(l, f);
         return '<a class="lnk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener" title="' + esc(safeUrl(l.url)) + '">' + (x.icon ? '<img class="lico" src="' + esc(x.icon) + '" alt="">' : '') +
-          '<span>' + esc(x.label) + '</span>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + ' ↗</a>'; }).join('') + '</div>' : '<div class="none">No links yet. Click 🎨 Customize to add some.</div>');
+          '<span>' + esc(x.label) + '</span>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + ' ↗</a>'; };
+      const slackBlk = isSlackBlock(b), by = k => ok.filter(l => linkKind(safeUrl(l.url)) === k);
+      const groups = LINK_GROUPS.map(([k, name]) => [k, name, by(k)]);
+      if (!slackBlk && groups.every(([k, , ls]) => k === '' || !ls.length))   // an ordinary links block: as before
+        return head + (ok.length ? '<div class="lnks">' + ok.map(lnk).join('') + '</div>' : '<div class="none">No links yet. Click 🎨 Customize to add some.</div>');
+      const deck = '<a class="btn small primary" href="' + DECK_WF + '" target="_blank" rel="noopener" title="Opens the Custom Deck and Mockup Req workflow in Slack (posts in #custom-deck-2)">🎨 Request deck / mockup</a>';
+      return head + groups.filter(([k, , ls]) => ls.length || (k === 'slack' && slackBlk)).map(([k, name, ls]) =>
+        '<div class="lgrp"><div class="lgrp-h">' + esc(name) + '</div><div class="lnks">' + ls.map(lnk).join('') +
+          (k === 'slack' && slackBlk ? deck : '') + '</div></div>').join('');
     }
     if (b.type === 'text') return head + (editing ? '<textarea class="bfield" data-bf="text" placeholder="Notes for the team: next steps, contacts, context…">' + esc(b.text || '') + '</textarea>'
       : (b.text ? '<div class="btext">' + linkify(b.text) + '</div>' : '<div class="none">No notes yet.</div>'));
