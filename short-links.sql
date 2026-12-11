@@ -4,7 +4,7 @@
 --
 -- What it adds
 --   • short_links: a short name ("allbirds-7k2q") → one ROI calc (merchant can save changes, like the
---     long ?id=&t= link) or several calcs (the coverage-options tabs, read-only, like ?ids=).
+--     long ?id=&t= link) or several calcs (the coverage-options tabs, each with its own save button).
 --     The random code at the end is what keeps a link private: whoever has the link can open it,
 --     and for a single calc save changes to it, so names alone are never enough.
 --   • short_link_get(slug): what the merchant's page calls to open a short link. Signed-out
@@ -49,8 +49,9 @@ create policy short_links_update on public.short_links for update to authenticat
 create policy short_links_delete on public.short_links for delete to authenticated
   using (rep_id = auth.uid() or public.hub_is_admin());
 
--- Open a short link: the calc ids, any extra link settings, and for a single calc its save key
--- (the same key the long link carries in &t=).
+-- Open a short link: the calc ids, any extra link settings, and the save keys (the same key a long
+-- link carries in &t=): 'token' for a single calc, 'tokens' (same order as ids) so each tab of an
+-- options link can be saved on its own.
 create or replace function public.short_link_get(p_slug text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare s public.short_links;
@@ -61,7 +62,9 @@ begin
     'ids', to_jsonb(s.ids),
     'params', s.params,
     'token', case when cardinality(s.ids) = 1
-               then (select c.edit_token::text from public.configs c where c.id::text = s.ids[1]) end);
+               then (select c.edit_token::text from public.configs c where c.id::text = s.ids[1]) end,
+    'tokens', (select coalesce(jsonb_agg((select c.edit_token::text from public.configs c where c.id::text = i.id) order by i.n), '[]'::jsonb)
+               from unnest(s.ids) with ordinality as i(id, n)));
 end $$;
 revoke all on function public.short_link_get(text) from public;
 grant execute on function public.short_link_get(text) to anon, authenticated;

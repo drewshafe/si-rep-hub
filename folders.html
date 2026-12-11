@@ -1208,7 +1208,18 @@
       } catch (x) { toast('Couldn’t update: ' + (x.message || x)); }
     }
   });
-  const optLink = () => CALC + 'proposal.html?ids=' + picks.join(',');
+  // The options link carries each option's save key (&ts=, same order as ids), so the merchant gets a
+  // save button on every tab. Keys it can't read (not the rep's calc) leave that tab read-only.
+  async function optLink() {
+    const ids = picks.slice();
+    let ts = '';
+    try {
+      const { data } = await (await SIsb.client()).from('configs').select('id, edit_token').in('id', ids);
+      const by = {}; (data || []).forEach(r => { if (r && r.edit_token) by[r.id] = String(r.edit_token); });
+      if (ids.some(id => by[id])) ts = '&ts=' + ids.map(id => by[id] || '').join(',');
+    } catch (x) {}
+    return CALC + 'proposal.html?ids=' + ids.join(',') + ts;
+  }
   // ── Short merchant links (short-links.sql): CALC + 'allbirds-7k2q' → one calc (merchant can save) or
   // several (options tabs). The name part is editable; the random code keeps the link private. ──
   const shorts = {};   // folder id → [{ slug, ids }] (null: short-links.sql not run yet)
@@ -1246,10 +1257,11 @@
   $('sections').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     if (b.dataset.act === 'optcopy' && picks.length) {
-      try { await navigator.clipboard.writeText(optLink()); toast(picks.length > 1 ? 'Options link copied (' + picks.length + ' scenarios)' : 'Link copied'); } catch (x) { prompt('Copy this link:', optLink()); }
+      const L = await optLink();
+      try { await navigator.clipboard.writeText(L); toast(picks.length > 1 ? 'Options link copied (' + picks.length + ' scenarios, each can save)' : 'Link copied'); } catch (x) { prompt('Copy this link:', L); }
       return;
     }
-    if (b.dataset.act === 'optopen' && picks.length) { window.open(optLink(), '_blank', 'noopener'); return; }
+    if (b.dataset.act === 'optopen' && picks.length) { const w = window.open('', '_blank'); const L = await optLink(); if (w) { w.opener = null; w.location = L; } else window.open(L, '_blank', 'noopener'); return; }
     if (b.dataset.act === 'optshort' && picks.length) return makeShort(picks.slice());
     if (b.dataset.act === 'short') { const row = b.closest('[data-id]'); if (row) return makeShort([row.dataset.id]); return; }
     if (b.dataset.act === 'optdel' && picks.length) return deleteCalcs();
