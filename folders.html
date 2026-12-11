@@ -106,6 +106,8 @@
   .cv-empty { font-size:13px; color:var(--muted); padding:18px 4px; }
   .cv-stage { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#f4f5f9; }
   .cv-stage iframe { display:block; width:100%; height:680px; border:0; background:#fff; margin:0 auto; }
+  .dv-note { padding:40px 20px; text-align:center; font-size:13px; color:var(--muted); line-height:1.6; background:#fff; }
+  .dv-note b { color:var(--ink); }
   .cv-stage.mobile iframe { width:390px; max-width:100%; border-left:1px solid var(--line); border-right:1px solid var(--line); }
   .bk-rowstart { grid-column-start:1; }
   .bk-cols { display:inline-flex; align-items:center; gap:3px; margin-left:6px; }
@@ -335,7 +337,7 @@
   <div id="detailView" hidden>
     <button class="back" id="backBtn" type="button">← All folders</button>
     <div class="dhead" id="dhead"></div>
-    <div class="kitrow" id="panelHold" hidden><div class="cview" id="calcView"></div><details class="bkit" id="bkit"></details>
+    <div class="kitrow" id="panelHold" hidden><div class="cview" id="calcView"></div><div class="cview" id="deckView"></div><details class="bkit" id="bkit"></details>
     <details class="bkit brief" id="brief"></details></div>
     <div id="editbar"></div>
     <div class="sections" id="sections"></div>
@@ -461,10 +463,11 @@
     const colSet = editing ? new Set() : collapsedSet(); let under = false;
     const ae = document.activeElement, keepFocus = PANELS.some(p => $(p.el) && $(p.el).contains(ae)) && ae, sel = keepFocus && 'selectionStart' in ae ? [ae.selectionStart, ae.selectionEnd] : null;
     PANELS.forEach(p => { const el = $(p.el); if (el) $('panelHold').appendChild(el); });
-    $('panelHold').appendChild($('calcView'));
+    $('panelHold').appendChild($('calcView')); $('panelHold').appendChild($('deckView'));
     $('sections').innerHTML = cur.blocks.map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
     PANELS.forEach(p => { const slot = $('sections').querySelector('[data-panel="' + p.id + '"]'), el = $(p.el); if (slot && el) { slot.appendChild(el); el.open = true; } });
     { const vs = $('sections').querySelector('.vslot'); if (vs) vs.appendChild($('calcView')); renderViewer(); }
+    { const ds = $('sections').querySelector('.dvslot'); if (ds) ds.appendChild($('deckView')); renderDeckView(); }
     if (keepFocus && keepFocus.isConnected) { try { keepFocus.focus({ preventScroll: true }); if (sel) keepFocus.setSelectionRange(sel[0], sel[1]); } catch (x) {} }
     panelCounts();
     fillDevices();
@@ -477,11 +480,14 @@
         (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
           '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') +
         (s.kind === 'roi' ? '<button class="btn small primary" type="button" data-act="calcnew" title="A blank calculator for the call, branded with this folder’s look (or its Brand kit logo and colors) and saved here. The link is copied.">+ New calculator</button>' : '') +
+        (s.kind === 'deck' ? '<button class="btn small primary" type="button" data-act="deckvw" title="' + (rows.length ? 'Show this merchant’s deck in the Deck Viewer (✎ Edit there opens it in Custom Deck)' : 'Make this merchant’s deck in Custom Deck, filled from the Brand kit') + '">▶ View/Edit Deck</button>' +
+          '<button class="btn small" type="button" data-act="upload" title="Upload a custom deck: PDF (previews here), PowerPoint or Keynote, up to 25 MB">⬆ Upload Deck</button>' +
+          '<button class="btn small" type="button" data-act="addlink" title="File a link to a deck (Google Slides previews here)">🔗 Link</button>' : '') +
         (KIT_TOOLS[s.kind] ? '<button class="btn small primary" type="button" data-act="kitcustom" title="' + esc(KIT_TOOLS[s.kind].title) + '">' + esc(KIT_TOOLS[s.kind].label) + '</button>' : '');
       const mk = s.kind === 'checkout' ? rows.filter(r => r.source === 'upload' || r.source === 'link') : [];
       return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length ? ' <span class="n">' + rows.length + '</span>' : '') +
         (acts ? '<span class="docacts">' + acts + '</span>' : '') + '</h3>' +
-        (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
+        (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'deck' ? 'make one with ▶ View/Edit Deck (fills from the Brand kit), or ⬆ Upload Deck / 🔗 Link your own.' : s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
         (s.kind === 'roi' && rows.length ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
           '<button class="btn small" type="button" data-act="optshort" title="Copy a short link to the ticked scenario' + (picks.length > 1 ? 's (options tabs, view only)' : ' (the merchant can save changes)') + '">🔗 Short link</button>' +
@@ -579,12 +585,14 @@
         '<div class="rt"><div class="rn">' + (r.source === 'upload' ? '📎 ' : '🔗 ') + esc(r.title || 'Untitled') + '</div>' +
         '<div class="rm">' + (r.source === 'upload' ? 'Uploaded' : 'Linked') + ' · ' + esc(who(r.updated_by_email || r.rep_email)) + ' · ' + esc(ago(r.updated_at)) + '</div></div>' +
         '<button class="btn small ghost" type="button" data-act="rename" title="Rename">✎</button>' +
+        (s.kind === 'deck' ? '<button class="btn small ghost" type="button" data-act="dview" title="Show in the Deck Viewer">👁</button>' : '') +
         '<button class="btn small primary" type="button" data-act="opendoc">Open ↗</button>' +
         '<button class="btn small ghost" type="button" data-act="del" title="Delete">✕</button></div>';
     }
     return '<div class="row" data-kind="' + s.kind + '" data-id="' + esc(r.id) + '"><div class="rt"><div class="rn">' + esc(r.title || 'Untitled') + '</div>' +
       '<div class="rm">' + esc(who(r.updated_by_email || r.rep_email)) + ' · ' + esc(ago(r.updated_at)) + '</div></div>' +
       (DEV_KINDS[s.kind] ? devSeg(r) : '') +
+      (s.kind === 'deck' ? '<button class="btn small ghost" type="button" data-act="dview" title="Show in the Deck Viewer">👁</button>' : '') +
       '<button class="btn small ghost" type="button" data-act="rename" title="Rename">✎</button>' +
       '<button class="btn small primary" type="button" data-act="load">Load</button>' +
       (r.doc_url ? '<a class="btn small" href="' + esc(r.doc_url) + '" target="_blank" rel="noopener" title="Open the Google Doc">Doc ↗</a>' : '') +
@@ -609,10 +617,15 @@
   const PANELS = [{ id: 'kit', label: 'Brand kit', emoji: '🎨', el: 'bkit' }, { id: 'brief', label: 'Brief', emoji: '📋', el: 'brief' }];
   const panelOf = b => b && b.type === 'panel' && PANELS.find(p => p.id === b.id);
   // 🖥 Calc Viewer: the ticked ROI calcs as the merchant sees them, placed right after ROI Scenarios.
+  // 🗂 Deck Viewer: the folder's decks (made in Custom Deck, uploaded or linked), placed right after Custom Decks.
+  const VIEWERS = { viewer: { label: 'Calc Viewer', emoji: '🖥', after: 'roi' }, deckview: { label: 'Deck Viewer', emoji: '🗂', after: 'deck' } };
   function addViewer(L) {
-    if (L.blocks.some(b => b.id === 'viewer')) return L;
-    const i = L.blocks.findIndex(b => b.id === 'roi');
-    L.blocks.splice(i < 0 ? L.blocks.length : i + 1, 0, { id: 'viewer', type: 'viewer', w: 3 });
+    Object.keys(VIEWERS).forEach(id => {
+      if (L.blocks.some(b => b.id === id)) return;
+      const i = L.blocks.findIndex(b => b.id === VIEWERS[id].after), nb = { id: id, type: 'viewer', w: 3 };
+      if (i >= 0 && L.blocks[i].hidden) nb.hidden = true;   // follows its section: hidden there, hidden here
+      L.blocks.splice(i < 0 ? L.blocks.length : i + 1, 0, nb);
+    });
     return L;
   }
   function addPanels(L) {
@@ -667,7 +680,7 @@
     L = clone(L && Array.isArray(L.blocks) ? L : BUILTIN());
     L.v = 1; L.head = L.head || {};
     const kinds = new Set(SECTIONS.map(s => s.kind)), seen = new Set();
-    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : b.type === 'panel' ? panelOf(b) : b.type === 'viewer' ? b.id === 'viewer' : TYPE_LABEL[b.type]));
+    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : b.type === 'panel' ? panelOf(b) : b.type === 'viewer' ? !!VIEWERS[b.id] : TYPE_LABEL[b.type]));
     SECTIONS.forEach(s => { if (!seen.has(s.kind)) L.blocks.push({ id: s.kind, type: 'section', w: 2 }); });
     addGroups(L); addPanels(L); addViewer(L);
     L.blocks.forEach(b => { if (b.type === 'heading') b.w = 6; else if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
@@ -764,7 +777,7 @@
       '<span class="bresize" data-bact="resize" title="Drag to resize"></span>';
   }
   function styleHtml(b) {
-    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || panelOf(b) || (b.type === 'heading' ? { label: 'Section header' } : b.type === 'viewer' ? { label: 'Calc Viewer', emoji: '🖥' } : null);
+    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || panelOf(b) || (b.type === 'heading' ? { label: 'Section header' } : b.type === 'viewer' ? VIEWERS[b.id] : null);
     const color = (f, v, d) => '<span class="brow"><input type="color" data-bf="' + f + '" value="' + esc(v || d) + '"><button class="btn small ghost" type="button" data-bact="clr" data-f="' + f + '">' + (v ? 'Default' : 'Default ✓') + '</button></span>';
     return '<div class="bstyle">' +
       '<label>Title</label><input type="text" data-bf="title" value="' + esc(b.title || '') + '" placeholder="' + esc(s ? s.label : TYPE_LABEL[b.type]) + '">' +
@@ -827,7 +840,8 @@
     const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id), g = groupOf(b), pn = panelOf(b);
     const style = (b.bg ? 'background:' + b.bg + ';' + inksFor(b.bg) : '') + (b.ink ? '--blk-ink:' + b.ink + ';' : '');
     const col = !editing && collapsedSet().has(b.id);
-    let inner = b.type === 'viewer' ? '<h3>' + iconOf(b, '🖥') + ' ' + esc(b.title || 'Calc Viewer') + ' <span class="n vwn"></span></h3><div class="vslot"></div>' : pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
+    let inner = b.type === 'viewer' ? (b.id === 'deckview' ? '<h3>' + iconOf(b, '🗂') + ' ' + esc(b.title || 'Deck Viewer') + ' <span class="n dvn"></span></h3><div class="dvslot"></div>'
+        : '<h3>' + iconOf(b, '🖥') + ' ' + esc(b.title || 'Calc Viewer') + ' <span class="n vwn"></span></h3><div class="vslot"></div>') : pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
     if (!editing) inner = inner.replace('</h3>', '<button class="bcol" type="button" data-bcol title="' + (col ? 'Expand' : 'Collapse') + '" aria-expanded="' + !col + '">▾</button></h3>');
     // Everything under the title sits in .bbody, so a card can be shortened (its content then scrolls).
     const hEnd = b.type === 'heading' ? -1 : inner.indexOf('</h3>');
@@ -1074,9 +1088,87 @@
     vTab = nx.dataset.id; renderViewer(); const f = $('calcView').querySelector('[data-cv="tab"].on'); if (f) f.focus(); e.preventDefault();
   });
 
+  // ── 🗂 Deck Viewer ── the folder's decks, newest first; tabs when there are several. A deck made in Custom
+  // Deck shows as the merchant sees its link; an uploaded PDF and a Google Slides / Canva link preview too.
+  const DECK = 'https://drewshafe.github.io/si-widget-designer/deck.html';
+  let dTab = '';
+  const dvSigned = {};   // uploaded file id → { u, at } (signed links last an hour)
+  const deckRows = () => assets.filter(a => a.merchant_ref === openId && a.kind === 'deck').sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
+  const fileExt = a => ((String(a.file_path || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  function deckEmbed(url) {
+    try {
+      const u = new URL(url);
+      const gs = u.hostname === 'docs.google.com' && u.pathname.match(/^\/presentation\/d\/([\w-]+)/);
+      if (gs) return 'https://docs.google.com/presentation/d/' + gs[1] + '/preview';
+      if (/(^|\.)canva\.com$/.test(u.hostname) && /^\/design\//.test(u.pathname)) return u.origin + u.pathname.replace(/\/(edit|view)?\/?$/, '') + '/view?embed';
+    } catch (x) {}
+    return '';
+  }
+  function renderDeckView() {
+    const el = $('deckView'), rows = openId ? deckRows() : [];
+    const n = $('sections').querySelector('.dvn'); if (n) n.textContent = rows.length ? rows.length + (rows.length > 1 ? ' decks' : ' deck') : '';
+    if (!el.querySelector('iframe')) el.innerHTML = '<div class="cv-bar"></div><div class="cv-empty"></div><div class="cv-stage"><iframe title="Deck Viewer" loading="lazy" referrerpolicy="no-referrer" allow="fullscreen" allowfullscreen></iframe><div class="dv-note" hidden></div></div>';
+    const bar = el.querySelector('.cv-bar'), empty = el.querySelector('.cv-empty'), stage = el.querySelector('.cv-stage'), fr = stage.querySelector('iframe'), note = stage.querySelector('.dv-note');
+    const setSrc = src => { fr.hidden = !src; note.hidden = !!src; if (src && fr.dataset.src !== src) { fr.dataset.src = src; fr.src = src; } else if (!src && fr.dataset.src) { fr.removeAttribute('src'); fr.dataset.src = ''; } };
+    if (!rows.length) {
+      bar.hidden = true; stage.hidden = true; empty.hidden = false; setSrc('');
+      empty.innerHTML = 'No deck for this merchant yet. <b>▶ View/Edit Deck</b> makes one in Custom Deck, filled from the Brand kit, or <b>⬆ Upload Deck</b> files your own.';
+      return;
+    }
+    if (!rows.some(r => r.id === dTab)) dTab = rows[0].id;
+    const a = rows.find(r => r.id === dTab), made = a.source !== 'upload' && a.source !== 'link';
+    const ico = r => r.source === 'upload' ? '📎' : r.source === 'link' ? '🔗' : '🗂';
+    bar.hidden = false; stage.hidden = false; empty.hidden = true;
+    const openHref = made ? DECK + '?view=1&asset=' + encodeURIComponent(a.id) : a.source === 'link' ? a.doc_url : '';
+    bar.innerHTML = (rows.length > 1 ? '<div class="cv-tabs" role="tablist">' + rows.map((r, i) => '<button type="button" role="tab" data-dv="tab" data-id="' + esc(r.id) + '" aria-selected="' + (r.id === dTab) + '" class="' + (r.id === dTab ? 'on' : '') + '"><i>' + (i + 1) + '</i>' + ico(r) + ' ' + esc(r.title || 'Deck') + '</button>').join('') + '</div>'
+        : '<div class="cv-one">' + ico(a) + ' ' + esc(a.title || 'Deck') + '</div>') +
+      '<div class="cv-tools">' + (made ? '<button class="btn small primary" type="button" data-dv="edit" title="Open it in Custom Deck to edit">✎ Edit</button>' : '') +
+      '<button class="btn small ghost" type="button" data-dv="reload" title="Reload">↻</button>' +
+      (openHref ? '<a class="btn small" href="' + esc(openHref) + '" target="_blank" rel="noopener" title="Open in a new tab">↗ Open</a>' : '<button class="btn small" type="button" data-dv="open" title="Open the file in a new tab">↗ Open</button>') + '</div>';
+    if (made) return setSrc(DECK + '?view=1&asset=' + encodeURIComponent(a.id));
+    if (a.source === 'link') {
+      const em = deckEmbed(a.doc_url || '');
+      if (!em) note.innerHTML = 'This link can’t preview here. <b>↗ Open</b> shows it in a new tab.<br>Google Slides and Canva links preview in the Deck Viewer.';
+      return setSrc(em);
+    }
+    if (fileExt(a) !== 'pdf') { note.innerHTML = '<b>' + esc((fileExt(a) || 'This').toUpperCase()) + '</b> files can’t preview in the browser. <b>↗ Open</b> downloads it.<br>Upload a PDF export to preview the deck here.'; return setSrc(''); }
+    const c = dvSigned[a.id];
+    if (c && Date.now() - c.at < 50 * 60 * 1000) return setSrc(c.u);
+    note.innerHTML = 'Loading the PDF…'; setSrc('');
+    SIsb.docLink(a.file_path).then(u => { dvSigned[a.id] = { u: u, at: Date.now() }; if (dTab === a.id) renderDeckView(); }, x => { if (dTab === a.id) note.textContent = 'Couldn’t load it: ' + (x.message || x); });
+  }
+  function showDeckView() {
+    const el = $('deckView');
+    if (!$('sections').contains(el)) { toast('The Deck Viewer card is hidden in this folder’s layout: show it in 🎨 Customize'); return false; }
+    const blk = el.closest('.blk'); if (blk && blk.classList.contains('collapsed')) { const t = blk.querySelector('[data-bcol]'); if (t) t.click(); }
+    setTimeout(() => { const e2 = $('deckView'); (e2.closest('.blk') || e2).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30);
+    return true;
+  }
+  // ▶ View/Edit Deck: the newest deck in the viewer; none yet → Custom Deck opens for this merchant to make one.
+  function deckViewOpen() {
+    if (!deckRows().length) return customize('deck');
+    renderDeckView(); showDeckView();
+  }
+  $('deckView').addEventListener('click', async e => {
+    const b = e.target.closest('[data-dv]'); if (!b) return;
+    if (b.dataset.dv === 'tab') { dTab = b.dataset.id; renderDeckView(); }
+    if (b.dataset.dv === 'reload') { const fr = $('deckView').querySelector('iframe'); if (fr && fr.dataset.src) fr.src = fr.dataset.src; }
+    if (b.dataset.dv === 'edit') { const f = folders.find(x => x.id === openId); if (f) SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path }); hub({ type: 'openAsset', kind: 'deck', id: dTab }); if (parent === window) window.open(DECK + '?asset=' + encodeURIComponent(dTab), '_blank', 'noopener'); }
+    if (b.dataset.dv === 'open') {
+      const a = assets.find(x => x.id === dTab); if (!a) return;
+      const w = window.open('', '_blank');
+      try { const u = await SIsb.docLink(a.file_path); if (w) { w.opener = null; w.location = u; } else location.href = u; } catch (x) { if (w) w.close(); toast('Couldn’t open it: ' + (x.message || x)); }
+    }
+  });
+  $('deckView').addEventListener('keydown', e => {
+    const t = e.target.closest('[data-dv="tab"]'); if (!t || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    const tabs = [...$('deckView').querySelectorAll('[data-dv="tab"]')], i = tabs.indexOf(t), nx = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    dTab = nx.dataset.id; renderDeckView(); const f = $('deckView').querySelector('[data-dv="tab"].on'); if (f) f.focus(); e.preventDefault();
+  });
+
   function showList() { editing = false; styling = null; openId = null; $('detailView').hidden = true; $('listView').hidden = false; renderList(); }
   function showFolder(id) {
-    openId = id; picks = []; vTab = ''; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
+    openId = id; picks = []; vTab = ''; dTab = ''; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
     loadShorts(id).then(() => { if (openId === id && !editing) renderDetail(); });
     $('listView').hidden = true; $('unfiled').hidden = true; $('detailView').hidden = false; renderDetail(); scrollTo(0, 0);
     loadLayout(id).then(() => { if (openId === id && !editing) renderDetail(); });
@@ -1163,6 +1255,7 @@
     if (b.dataset.act === 'optdel' && picks.length) return deleteCalcs();
     if (b.dataset.act === 'mkcustom' && mkPicks.length) return customize('checkout', { ids: mkPicks.slice() });
     if (b.dataset.act === 'kitcustom') return customize(b.closest('[data-sec]').dataset.sec);
+    if (b.dataset.act === 'deckvw') return deckViewOpen();
     if (b.dataset.act === 'upload' || b.dataset.act === 'addlink') return addDoc(b.closest('[data-sec]').dataset.sec, b.dataset.act);
     if (b.dataset.act === 'fathom') return onePagerFromCall();
     if (b.dataset.act === 'opnew') return openOnePager({});
@@ -1182,6 +1275,7 @@
     if (b.dataset.act === 'rename') return renameRow(row, kind, id);
     if (b.dataset.act === 'dev') return setDevice(row, b.dataset.v);
     const f = folders.find(x => x.id === openId);
+    if (b.dataset.act === 'dview') { dTab = id; renderDeckView(); return showDeckView(); }
     if (b.dataset.act === 'opendoc') {
       const a = assets.find(x => x.id === id); if (!a) return;
       // Open the tab synchronously (popup blockers), then point it at the signed link.
@@ -1529,15 +1623,19 @@
     const f = folders.find(x => x.id === openId); if (!f) return;
     const label = (SECTIONS.find(s => s.kind === kind) || {}).label || kind;
     if (how === 'addlink') {
-      let url = (prompt('Paste the link to the existing ' + label + (MOCKUP_KINDS[kind] ? ' mockup (e.g. a Figma file):' : ' (e.g. a Google Doc):')) || '').trim();
+      let url = (prompt(kind === 'deck' ? 'Paste the link to the deck (Google Slides previews in the Deck Viewer):' : 'Paste the link to the existing ' + label + (MOCKUP_KINDS[kind] ? ' mockup (e.g. a Figma file):' : ' (e.g. a Google Doc):')) || '').trim();
       if (!url) return;
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
       try { new URL(url); } catch (x) { toast('That doesn’t look like a link'); return; }
-      const title = (prompt('Name it:', f.name + ' ' + label) || '').trim() || (f.name + ' ' + label);
+      const dl = kind === 'deck' ? 'Deck' : label;
+      const title = (prompt('Name it:', f.name + ' ' + dl) || '').trim() || (f.name + ' ' + dl);
+      if (kind === 'deck') dTab = '';
       return saveDoc({ merchant_ref: f.id, kind: kind, title: title, doc_url: url, data: { source: 'link' } }, 'Linked');
     }
     const inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = MOCKUP_KINDS[kind]
+    inp.type = 'file'; inp.accept = kind === 'deck'
+      ? '.pdf,.ppt,.pptx,.key,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation'
+      : MOCKUP_KINDS[kind]
       ? '.pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp'
       : '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     inp.onchange = async () => {
@@ -1546,6 +1644,7 @@
       toast('Uploading ' + file.name + '…');
       try {
         const meta = await SIsb.uploadDoc(file, f.id, kind);
+        if (kind === 'deck') dTab = '';
         await saveDoc({ merchant_ref: f.id, kind: kind, title: file.name.replace(/\.[^.]+$/, ''), doc_url: null, data: { source: 'upload', file: meta } }, 'Uploaded');
       } catch (x) { toast('Couldn’t upload: ' + (x.message || x)); }
     };
