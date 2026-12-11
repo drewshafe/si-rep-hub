@@ -12,8 +12,9 @@
  *   kit.colors = { primary, accent } (brand.colors; set with SIBrand.set(id, 'colors', {...}))
  *   kit.photos   = [{ u, l }]                    brand.photos: the photo library (extra banner / hero / lifestyle options)
  *   kit.products = [{ img, name, price, url }]   brand.products: products saved from the store
+ *   kit.prodshots = ['url', …]                  brand.prodshots: Product 2, 3, … (Product 1 is kit.product)
  *   kit.lifestyles = ['url', …]                 brand.lifestyles: Lifestyle 2, 3, … ('' = an empty slot; Lifestyle 1 is kit.lifestyle)
- *   SIBrand.setList(folderId, 'photos' | 'products' | 'lifestyles', array) → the new kit (data: URLs in photos are uploaded first)
+ *   SIBrand.setList(folderId, 'photos' | 'products' | 'lifestyles' | 'prodshots', array) → the new kit (data: URLs in photos are uploaded first)
  *   kit.accentFallback             the folder's accent from its calculator branding (bld / cb)
  *   SIBrand.palette(url)           → the image's main colors, most used first (white / black / grey skipped)
  *   SIBrand.optimal(hexes, bg)     → { border, text }: the brand color for an accent bar, and one that
@@ -53,6 +54,7 @@
     out.photos = (Array.isArray(b.photos) ? b.photos : []).filter(x => x && typeof x.u === 'string' && x.u);
     out.products = (Array.isArray(b.products) ? b.products : []).filter(x => x && typeof x.img === 'string' && x.img);
     out.lifestyles = (Array.isArray(b.lifestyles) ? b.lifestyles : []).map(x => typeof x === 'string' ? x : '');
+    out.prodshots = (Array.isArray(b.prodshots) ? b.prodshots : []).map(x => typeof x === 'string' ? x : '');
     const col = b.colors || {};
     out.colors = { primary: HEX(col.primary), accent: HEX(col.accent) };
     const bb = ((r.data && r.data.bld) || {}).branding || {}, cb = ((r.data && r.data.cb) || {}).branding || {};
@@ -76,7 +78,7 @@
     if (error) throw (missingCol(error) ? new Error(NEED_SQL) : error);
     return get(id);
   }
-  const LIST_MAX = { photos: 40, products: 24, lifestyles: 12 };
+  const LIST_MAX = { photos: 40, products: 24, lifestyles: 12, prodshots: 12 };
   async function setList(id, k, arr) {
     if (!id) throw new Error('Pick a merchant folder first');
     if (!LIST_MAX[k]) throw new Error('Unknown brand kit list: ' + k);
@@ -84,7 +86,7 @@
     if (k === 'photos') {
       arr = await Promise.all(arr.map(async x => ({ u: await store(x.u), l: String(x.l || '').slice(0, 120) })));
       if (arr.some(x => /^data:/.test(x.u))) throw new Error('Sign in to save images to the brand kit');
-    } else if (k === 'lifestyles') {
+    } else if (k === 'lifestyles' || k === 'prodshots') {
       arr = await Promise.all(arr.map(async u => u ? await store(String(u)) : ''));
       if (arr.some(u => /^data:/.test(u))) throw new Error('Sign in to save images to the brand kit');
       if (!arr.some(Boolean) && arr.length <= 2) arr = [];
