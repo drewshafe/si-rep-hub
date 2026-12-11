@@ -96,6 +96,17 @@
   .rm .slnk:hover { text-decoration:underline; }
   .bk-trio { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
   .bk-t.bk-addt { padding:0; border:0; }
+  .cview .cv-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .cv-tabs { display:flex; gap:4px; flex-wrap:wrap; flex:1; min-width:0; }
+  .cv-tabs button { border:1px solid var(--line); background:none; color:var(--ink); border-radius:999px; padding:4px 11px 4px 5px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cv-tabs button i { font-style:normal; font-size:11px; width:18px; height:18px; border-radius:50%; background:var(--line); display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .cv-tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; } .cv-tabs button.on i { background:rgba(255,255,255,.25); }
+  .cv-one { flex:1; min-width:0; font-weight:700; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cv-tools { display:flex; align-items:center; gap:6px; }
+  .cv-empty { font-size:13px; color:var(--muted); padding:18px 4px; }
+  .cv-stage { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#f4f5f9; }
+  .cv-stage iframe { display:block; width:100%; height:680px; border:0; background:#fff; margin:0 auto; }
+  .cv-stage.mobile iframe { width:390px; max-width:100%; border-left:1px solid var(--line); border-right:1px solid var(--line); }
   .bk-rowstart { grid-column-start:1; }
   .bk-cols { display:inline-flex; align-items:center; gap:3px; margin-left:6px; }
   .bk-cols button { border:1px solid var(--line); background:var(--card, #fff); border-radius:6px; font-size:11.5px; min-width:24px; padding:2px 6px; cursor:pointer; color:var(--ink); }
@@ -176,9 +187,10 @@
   .brief .br-st a { color:var(--accent); text-decoration:none; }
   @media (max-width:640px) { .brief .br-grid { grid-template-columns:1fr; } }
   /* 📱 / 🖥: which view the save's link opens in (Demo, Lightbox, FAQ) */
-  .row .devseg { flex:0 0 auto; display:inline-flex; background:#f1f2f8; border-radius:20px; padding:2px; }
-  .row .devseg button { border:0; background:none; border-radius:20px; padding:3px 7px; font-size:12px; line-height:1; cursor:pointer; opacity:.45; }
-  .row .devseg button.on { background:#fff; opacity:1; box-shadow:0 1px 3px rgba(20,26,60,.15); }
+  .cview [hidden] { display:none !important; }
+  .row .devseg, .cv-tools .devseg { flex:0 0 auto; display:inline-flex; background:#f1f2f8; border-radius:20px; padding:2px; }
+  .row .devseg button, .cv-tools .devseg button { border:0; background:none; border-radius:20px; padding:3px 7px; font-size:12px; line-height:1; cursor:pointer; opacity:.45; }
+  .row .devseg button.on, .cv-tools .devseg button.on { background:#fff; opacity:1; box-shadow:0 1px 3px rgba(20,26,60,.15); }
   body.pm .row .devseg { background:#1b1b22; } body.pm .row .devseg button.on { background:#2a2a33; }
   .row .pick { flex:0 0 auto; width:16px; height:16px; cursor:pointer; accent-color:var(--accent); }
   .row .ord { flex:0 0 auto; width:18px; height:18px; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; font-weight:800; display:none; align-items:center; justify-content:center; }
@@ -323,7 +335,7 @@
   <div id="detailView" hidden>
     <button class="back" id="backBtn" type="button">← All folders</button>
     <div class="dhead" id="dhead"></div>
-    <div class="kitrow" id="panelHold" hidden><details class="bkit" id="bkit"></details>
+    <div class="kitrow" id="panelHold" hidden><div class="cview" id="calcView"></div><details class="bkit" id="bkit"></details>
     <details class="bkit brief" id="brief"></details></div>
     <div id="editbar"></div>
     <div class="sections" id="sections"></div>
@@ -449,8 +461,10 @@
     const colSet = editing ? new Set() : collapsedSet(); let under = false;
     const ae = document.activeElement, keepFocus = PANELS.some(p => $(p.el) && $(p.el).contains(ae)) && ae, sel = keepFocus && 'selectionStart' in ae ? [ae.selectionStart, ae.selectionEnd] : null;
     PANELS.forEach(p => { const el = $(p.el); if (el) $('panelHold').appendChild(el); });
+    $('panelHold').appendChild($('calcView'));
     $('sections').innerHTML = cur.blocks.map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
     PANELS.forEach(p => { const slot = $('sections').querySelector('[data-panel="' + p.id + '"]'), el = $(p.el); if (slot && el) { slot.appendChild(el); el.open = true; } });
+    { const vs = $('sections').querySelector('.vslot'); if (vs) vs.appendChild($('calcView')); renderViewer(); }
     if (keepFocus && keepFocus.isConnected) { try { keepFocus.focus({ preventScroll: true }); if (sel) keepFocus.setSelectionRange(sel[0], sel[1]); } catch (x) {} }
     panelCounts();
     fillDevices();
@@ -594,6 +608,13 @@
   // Their content is the same live panel (moved into the block after each render).
   const PANELS = [{ id: 'kit', label: 'Brand kit', emoji: '🎨', el: 'bkit' }, { id: 'brief', label: 'Brief', emoji: '📋', el: 'brief' }];
   const panelOf = b => b && b.type === 'panel' && PANELS.find(p => p.id === b.id);
+  // 🖥 Calc Viewer: the ticked ROI calcs as the merchant sees them, placed right after ROI Scenarios.
+  function addViewer(L) {
+    if (L.blocks.some(b => b.id === 'viewer')) return L;
+    const i = L.blocks.findIndex(b => b.id === 'roi');
+    L.blocks.splice(i < 0 ? L.blocks.length : i + 1, 0, { id: 'viewer', type: 'viewer', w: 3 });
+    return L;
+  }
   function addPanels(L) {
     PANELS.slice().reverse().forEach(p => { if (!L.blocks.some(b => b.id === p.id)) L.blocks.unshift({ id: p.id, type: 'panel', w: 3 }); });
     return L;
@@ -607,7 +628,7 @@
     });
     return L;
   }
-  const BUILTIN = () => addPanels(addGroups({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) }));
+  const BUILTIN = () => addViewer(addPanels(addGroups({ v: 1, head: {}, blocks: SECTIONS.map(s => ({ id: s.kind, type: 'section', w: 2 })) })));
   const MY_DEFAULT_KEY = 'si_folder_layout_default';
   const clone = o => JSON.parse(JSON.stringify(o));
   let teamDefault = null, isAdmin = false, layoutCol = true;
@@ -646,9 +667,9 @@
     L = clone(L && Array.isArray(L.blocks) ? L : BUILTIN());
     L.v = 1; L.head = L.head || {};
     const kinds = new Set(SECTIONS.map(s => s.kind)), seen = new Set();
-    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : b.type === 'panel' ? panelOf(b) : TYPE_LABEL[b.type]));
+    L.blocks = L.blocks.filter(b => b && b.id && !seen.has(b.id) && seen.add(b.id) && (b.type === 'section' ? kinds.has(b.id) : b.type === 'group' ? groupOf(b) : b.type === 'panel' ? panelOf(b) : b.type === 'viewer' ? b.id === 'viewer' : TYPE_LABEL[b.type]));
     SECTIONS.forEach(s => { if (!seen.has(s.kind)) L.blocks.push({ id: s.kind, type: 'section', w: 2 }); });
-    addGroups(L); addPanels(L);
+    addGroups(L); addPanels(L); addViewer(L);
     L.blocks.forEach(b => { if (b.type === 'heading') b.w = 6; else if (![2, 3, 4, 6].includes(b.w)) b.w = b.type === 'section' ? 2 : 3; });
     return L;
   }
@@ -739,11 +760,11 @@
       (b.h ? '<span class="sep"></span><button type="button" data-bact="hauto" title="Back to full height">↕ Auto</button>' : '') +
       '<span class="sep"></span><button type="button" data-bact="style" class="' + (styling === b.id ? 'on' : '') + '" title="Rename and recolor">🎨</button>' +
       '<button type="button" data-bact="hide" title="' + (b.hidden ? 'Show this card' : 'Hide this card') + '">' + (b.hidden ? '🙈' : '👁') + '</button>' +
-      (b.type !== 'section' && b.type !== 'group' && b.type !== 'panel' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
+      (b.type !== 'section' && b.type !== 'group' && b.type !== 'panel' && b.type !== 'viewer' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
       '<span class="bresize" data-bact="resize" title="Drag to resize"></span>';
   }
   function styleHtml(b) {
-    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || panelOf(b) || (b.type === 'heading' ? { label: 'Section header' } : null);
+    const s = SECTIONS.find(x => x.kind === b.id) || groupOf(b) || panelOf(b) || (b.type === 'heading' ? { label: 'Section header' } : b.type === 'viewer' ? { label: 'Calc Viewer', emoji: '🖥' } : null);
     const color = (f, v, d) => '<span class="brow"><input type="color" data-bf="' + f + '" value="' + esc(v || d) + '"><button class="btn small ghost" type="button" data-bact="clr" data-f="' + f + '">' + (v ? 'Default' : 'Default ✓') + '</button></span>';
     return '<div class="bstyle">' +
       '<label>Title</label><input type="text" data-bf="title" value="' + esc(b.title || '') + '" placeholder="' + esc(s ? s.label : TYPE_LABEL[b.type]) + '">' +
@@ -806,7 +827,7 @@
     const s = b.type === 'section' && SECTIONS.find(x => x.kind === b.id), g = groupOf(b), pn = panelOf(b);
     const style = (b.bg ? 'background:' + b.bg + ';' + inksFor(b.bg) : '') + (b.ink ? '--blk-ink:' + b.ink + ';' : '');
     const col = !editing && collapsedSet().has(b.id);
-    let inner = pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
+    let inner = b.type === 'viewer' ? '<h3>' + iconOf(b, '🖥') + ' ' + esc(b.title || 'Calc Viewer') + ' <span class="n vwn"></span></h3><div class="vslot"></div>' : pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
     if (!editing) inner = inner.replace('</h3>', '<button class="bcol" type="button" data-bcol title="' + (col ? 'Expand' : 'Collapse') + '" aria-expanded="' + !col + '">▾</button></h3>');
     // Everything under the title sits in .bbody, so a card can be shortened (its content then scrolls).
     const hEnd = b.type === 'heading' ? -1 : inner.indexOf('</h3>');
@@ -1016,9 +1037,46 @@
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   });
 
+  // ── 🖥 Calc Viewer ──
+  // One persistent iframe (moved into the Calc Viewer card after each render), so redraws don't reload it.
+  let vTab = '', vDev = (() => { try { return localStorage.getItem('si_cview_dev') || 'desktop'; } catch (e) { return 'desktop'; } })();
+  function renderViewer() {
+    const el = $('calcView'), ids = picks.filter(id => scenarios.some(x => x.id === id));
+    const n = $('sections').querySelector('.vwn'); if (n) n.textContent = ids.length ? ids.length + ' ticked' : '';
+    if (!el.querySelector('iframe')) el.innerHTML = '<div class="cv-bar"></div><div class="cv-empty"></div><div class="cv-stage"><iframe title="Calc Viewer" loading="lazy" referrerpolicy="no-referrer"></iframe></div>';
+    const bar = el.querySelector('.cv-bar'), empty = el.querySelector('.cv-empty'), stage = el.querySelector('.cv-stage'), fr = stage.querySelector('iframe');
+    if (!ids.length) {
+      bar.hidden = true; stage.hidden = true; empty.hidden = false;
+      empty.innerHTML = scenarios.length ? '☑ Tick a calc in <b>ROI Scenarios</b> to see it here as the merchant sees it. Tick several to switch between them.' : 'No ROI calcs saved for this merchant yet.';
+      if (fr.dataset.src) { fr.removeAttribute('src'); fr.dataset.src = ''; }
+      return;
+    }
+    if (!ids.includes(vTab)) vTab = ids[ids.length - 1];
+    const sc = id => scenarios.find(x => x.id === id) || {};
+    bar.hidden = false; stage.hidden = false; empty.hidden = true;
+    bar.innerHTML = (ids.length > 1 ? '<div class="cv-tabs" role="tablist">' + ids.map((id, i) => '<button type="button" role="tab" data-cv="tab" data-id="' + esc(id) + '" aria-selected="' + (id === vTab) + '" class="' + (id === vTab ? 'on' : '') + '"><i>' + (i + 1) + '</i>' + esc(sc(id).title || sc(id).merchant || 'Scenario') + '</button>').join('') + '</div>'
+        : '<div class="cv-one">' + esc(sc(vTab).title || sc(vTab).merchant || 'Scenario') + '</div>') +
+      '<div class="cv-tools"><span class="devseg"><button type="button" data-cv="dev" data-v="desktop" class="' + (vDev === 'desktop' ? 'on' : '') + '" title="Desktop width">🖥</button><button type="button" data-cv="dev" data-v="mobile" class="' + (vDev === 'mobile' ? 'on' : '') + '" title="Phone width">📱</button></span>' +
+      '<button class="btn small ghost" type="button" data-cv="reload" title="Reload">↻</button><a class="btn small" href="' + esc(CALC + 'proposal.html?id=' + encodeURIComponent(vTab)) + '" target="_blank" rel="noopener" title="Open in a new tab">↗ Open</a></div>';
+    stage.classList.toggle('mobile', vDev === 'mobile');
+    const src = CALC + 'proposal.html?id=' + encodeURIComponent(vTab);
+    if (fr.dataset.src !== src) { fr.dataset.src = src; fr.src = src; }
+  }
+  $('calcView').addEventListener('click', e => {
+    const b = e.target.closest('[data-cv]'); if (!b) return;
+    if (b.dataset.cv === 'tab') { vTab = b.dataset.id; renderViewer(); }
+    if (b.dataset.cv === 'dev') { vDev = b.dataset.v; try { localStorage.setItem('si_cview_dev', vDev); } catch (x) {} renderViewer(); }
+    if (b.dataset.cv === 'reload') { const fr = $('calcView').querySelector('iframe'); if (fr && fr.dataset.src) fr.src = fr.dataset.src; }
+  });
+  $('calcView').addEventListener('keydown', e => {
+    const t = e.target.closest('[data-cv="tab"]'); if (!t || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    const tabs = [...$('calcView').querySelectorAll('[data-cv="tab"]')], i = tabs.indexOf(t), nx = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    vTab = nx.dataset.id; renderViewer(); const f = $('calcView').querySelector('[data-cv="tab"].on'); if (f) f.focus(); e.preventDefault();
+  });
+
   function showList() { editing = false; styling = null; openId = null; $('detailView').hidden = true; $('listView').hidden = false; renderList(); }
   function showFolder(id) {
-    openId = id; picks = []; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
+    openId = id; picks = []; vTab = ''; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
     loadShorts(id).then(() => { if (openId === id && !editing) renderDetail(); });
     $('listView').hidden = true; $('unfiled').hidden = true; $('detailView').hidden = false; renderDetail(); scrollTo(0, 0);
     loadLayout(id).then(() => { if (openId === id && !editing) renderDetail(); });
@@ -1113,7 +1171,7 @@
     const row = b.closest('.row'), kind = row.dataset.kind, id = row.dataset.id;
     if (b.dataset.act === 'pick') {
       const i = picks.indexOf(id);
-      if (b.checked && i < 0) picks.push(id); else if (!b.checked && i >= 0) picks.splice(i, 1);
+      if (b.checked && i < 0) { picks.push(id); vTab = id; } else if (!b.checked && i >= 0) picks.splice(i, 1);
       renderDetail(); return;
     }
     if (b.dataset.act === 'mkpick') {
