@@ -140,6 +140,7 @@ revoke all on function public.merchant_get(text) from public;
 grant execute on function public.merchant_get(text) to anon, authenticated;
 
 -- 6) UPLOADED DOCS (bucket merchant-docs, paths start with the folder id): same rule as the folder
+-- (objects.name, not bare name: inside the merchants subquery a bare name means the folder's name.)
 drop policy if exists merchant_docs_team_read    on storage.objects;
 drop policy if exists merchant_docs_team_insert  on storage.objects;
 drop policy if exists merchant_docs_owner_delete on storage.objects;
@@ -148,12 +149,12 @@ drop policy if exists merchant_docs_own_insert   on storage.objects;
 drop policy if exists merchant_docs_own_delete   on storage.objects;
 create policy merchant_docs_own_read on storage.objects for select to authenticated using (
   bucket_id = 'merchant-docs' and exists (select 1 from public.merchants m
-    where m.id::text = (storage.foldername(name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin())));
+    where m.id::text = (storage.foldername(objects.name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin())));
 create policy merchant_docs_own_insert on storage.objects for insert to authenticated with check (
   bucket_id = 'merchant-docs' and exists (select 1 from public.merchants m
-    where m.id::text = (storage.foldername(name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin())));
+    where m.id::text = (storage.foldername(objects.name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin())));
 create policy merchant_docs_own_delete on storage.objects for delete to authenticated using (
-  bucket_id = 'merchant-docs' and (owner = auth.uid() or exists (select 1 from public.merchants m
-    where m.id::text = (storage.foldername(name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin()))));
+  bucket_id = 'merchant-docs' and (objects.owner = auth.uid() or exists (select 1 from public.merchants m
+    where m.id::text = (storage.foldername(objects.name))[1] and (m.rep_id = auth.uid() or public.hub_is_admin()))));
 
 commit;
