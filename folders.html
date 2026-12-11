@@ -95,6 +95,8 @@
   .rm .slnk { color:var(--accent); font-weight:700; text-decoration:none; }
   .rm .slnk:hover { text-decoration:underline; }
   .bk-trio { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .bk-t.bk-addt { padding:0; border:0; }
+  .bk-t.bk-addt .bk-addls { flex:1; }
   .bk-addls { border:1.5px dashed var(--line); border-radius:12px; background:none; color:var(--accent); font:inherit; font-weight:700; font-size:13px; cursor:pointer; min-height:120px; }
   .bk-addls:hover { border-color:var(--accent); background:var(--accent-soft); }
   .bk-t.bk-mini { background:rgba(127,127,160,.04); }
@@ -1549,8 +1551,8 @@
     el.innerHTML = '<summary>🎨 Brand kit <span class="n">' + n + ' of ' + SIBrand.SLOTS.length + '</span></summary>' +
       '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.') + '</div>' +
       (editing ? '<div class="bk-ord">↔ Drag the tiles (or use ◀ ▶) to set their order. It saves with this layout. <button class="btn small ghost" type="button" data-bka="ordreset">↺ Default order</button></div>' : '') +
-      '<div class="bk-grid' + (editing ? ' arranging' : '') + '">' + kitOrder().map(key => {
-        const h = key === 'photos' ? photoTile(k) : key === 'colors' ? colorsTile(k) : slotTile(SIBrand.SLOTS.find(s => s.k === key), k), at = h.indexOf('>') + 1;
+      '<div class="bk-grid' + (editing ? ' arranging' : '') + '">' + kitOrder().flatMap(key => kitTiles(key, k).map(h => ({ key, h }))).map(({ key, h }) => {
+        const at = h.indexOf('>') + 1;
         return h.slice(0, 4) + ' data-tile="' + key + '"' + (editing ? ' draggable="true"' : '') + h.slice(4, at) +
           (editing ? '<div class="bk-mv"><button type="button" data-bka="mvL" title="Move earlier">◀</button><button type="button" data-bka="mvR" title="Move later">▶</button></div>' : '') + h.slice(at);
       }).join('') + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
@@ -1567,7 +1569,7 @@
     return '<div class="bk-t' + (mini ? ' bk-mini' : '') + '" data-bk="' + s.k + '"><div class="bk-pv' + (isPhotoSlot(s.k) ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
           '<div class="bk-l">' + esc(s.label) + '</div><div class="bk-h">' + esc(s.hint) + '</div><div class="bk-a">' +
           (s.k === 'lock' ? '<button class="btn small primary" type="button" data-bka="build" title="Their logo inside the ShipInsure lock">🔒 Build</button>' : '') +
-          (isPhotoSlot(s.k) ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the photos saved in the Photo library">🖼 Select image</button>' : '') +
+          (isPhotoSlot(s.k) ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the photos saved in the Lifestyle photo library">🖼 Select image</button>' : '') +
           (s.k === 'product' ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the products saved in the Product library">🖼 Select image</button>' : '') +
           (['main', 'secondary', 'favicon'].includes(s.k) && !(k.lock && v === k.lock) ? '<button class="btn small" type="button" data-bka="uselock" title="' + (k.lock ? 'Use the Custom SI lock here' : 'Build the Custom SI lock first') + '">🔒 Use SI lock</button>' : '') +
           (s.k === 'main' && v ? '<button class="btn small" type="button" data-bka="invert" title="Swap light and dark (e.g. a white logo for light backgrounds)">◐ Invert color</button>' : '') +
@@ -1577,16 +1579,34 @@
             lsN(s.k) > 3 ? '<button class="btn small ghost" type="button" data-bka="lsdrop" title="Remove this block">✕</button>' : '') +
           '</div></div>';
   }
-  // Hero logo + Banner + Lifestyle photo in one tile, with the photo library under them: extra photos saved
+  // Hero logo + Banner + Lifestyle photo in one tile, with the lifestyle photo library under them: extra photos saved
   // from the store or uploaded, each one click from being the banner or the lifestyle photo. The three
   // slots stay exactly what the tools use today; the library only adds options.
   const PHOTO_SLOTS = ['hero', 'banner', 'lifestyle'];
+  // Hero, Banner, Lifestyle 1 and Lifestyle 2, 3, … (at least 3 lifestyle blocks).
+  function photoSlots(k) {
+    const nLs = 1 + Math.max(2, (k.lifestyles || []).length);
+    return [{ k: 'hero', label: 'Hero', hint: 'Hero image' }, { k: 'banner', label: 'Banner', hint: 'Wide banner image' }, { k: 'lifestyle', label: 'Lifestyle 1', hint: 'Their products in use' }]
+      .concat(Array.from({ length: nLs - 1 }, (_, i) => ({ k: 'lifestyle:' + (i + 2), label: 'Lifestyle ' + (i + 2), hint: 'Another lifestyle photo' })));
+  }
+  // One tile key can draw several tiles ('lsmore' = Lifestyle 2, 3, … and the ＋ Add lifestyle tile); they move together.
+  function kitTiles(key, k) {
+    if (key === 'photos') return [photoTile(k)];
+    if (key === 'colors') return [colorsTile(k)];
+    if (key === 'lifestyle') return [slotTile(photoSlots(k)[2], k)];
+    if (key === 'lsmore') return photoSlots(k).slice(3).map(s => slotTile(s, k)).concat(['<div class="bk-t bk-addt"><button class="bk-addls" type="button" data-bka="lsadd" title="Add another lifestyle photo block">＋ Add lifestyle</button></div>']);
+    const s = photoSlots(k).find(x => x.k === key) || SIBrand.SLOTS.find(x => x.k === key);
+    return s ? [slotTile(s, k)] : [];
+  }
   // Tile order: kept on the Brand kit block of the layout (so a published default carries it).
-  const KIT_TILES = ['main', 'secondary', 'lock', 'colors', 'favicon', 'product', 'photos'];
+  const KIT_TILES = ['main', 'secondary', 'lock', 'colors', 'favicon', 'product', 'hero', 'banner', 'lifestyle', 'lsmore', 'photos'];
   const kitBlock = () => cur && cur.blocks.find(b => b.id === 'kit' && b.type === 'panel');
   function kitOrder() {
     const b = kitBlock(), o = (b && Array.isArray(b.order) ? b.order : []).filter((x, i, a) => KIT_TILES.includes(x) && a.indexOf(x) === i);
-    return o.concat(KIT_TILES.filter(x => !o.includes(x)));
+    const miss = KIT_TILES.filter(x => !o.includes(x)), at = o.indexOf('photos');
+    // Tiles an older saved order doesn't know go just before the libraries.
+    if (at > -1) { o.splice(at, 0, ...miss); return o; }
+    return o.concat(miss);
   }
   function kitMove(key, to) {
     const b = kitBlock(); if (!b) return;
@@ -1594,15 +1614,11 @@
     b.order = o; renderDetail(); queueSave();
   }
   function photoTile(k) {
-    const ph = k.photos || [], pr = k.products || [], more = k.lifestyles || [], nLs = 1 + Math.max(2, more.length);
-    const slots = [{ k: 'hero', label: 'Hero', hint: 'Hero image' }, { k: 'banner', label: 'Banner', hint: 'Wide banner image' }, { k: 'lifestyle', label: 'Lifestyle 1', hint: 'Their products in use' }]
-      .concat(Array.from({ length: nLs - 1 }, (_, i) => ({ k: 'lifestyle:' + (i + 2), label: 'Lifestyle ' + (i + 2), hint: 'Another lifestyle photo' })));
+    const ph = k.photos || [], pr = k.products || [], slots = photoSlots(k);
     const inUse = u => slots.filter(s => slotVal(k, s.k) === u).map(s => s.label);
-    return '<div class="bk-t bk-wide"><div class="bk-l">Hero, banner &amp; lifestyle photos</div>' +
-      '<div class="bk-h">The tools use the Hero, Banner and Lifestyle 1. Save more photos to the library below, then 🖼 Select image puts any of them in a block, or make any of them the banner or lifestyle photo.</div>' +
-      '<div class="bk-trio">' + slots.map(s => slotTile(s, k, true)).join('') +
-        '<button class="bk-addls" type="button" data-bka="lsadd" title="Add another lifestyle photo block">＋ Add lifestyle</button></div>' +
-      '<div class="bk-libh"><b>Photo library</b><span>' + (ph.length ? ph.length + ' saved' : 'Extra banner / hero options') + '</span>' +
+    return '<div class="bk-t bk-wide"><div class="bk-l">Libraries</div>' +
+      '<div class="bk-h">Photos and products saved for this merchant. 🖼 Select image on the Hero, Banner, Lifestyle and Product photo tiles picks from these.</div>' +
+      '<div class="bk-libh"><b>Lifestyle photo library</b><span>' + (ph.length ? ph.length + ' saved' : 'Options for the hero, banner and lifestyle photos') + '</span>' +
       '<button class="btn small primary" type="button" data-bka="libweb" title="Pick several from the merchant’s website">🌐 Add from website</button>' +
       '<button class="btn small" type="button" data-bka="libup">⬆ Upload</button></div>' +
       (ph.length ? '<div class="bk-lib">' + ph.map((x, i) => { const used = inUse(x.u);
@@ -1818,9 +1834,9 @@
   }
   function libPick(f, slot) {
     const isP = slot === 'product', ph = isP ? ((kits[f.id] || {}).products || []).map(x => ({ u: x.img, l: x.name })) : (kits[f.id] || {}).photos || [];
-    if (!ph.length) return toast(isP ? 'The Product library is empty: add products with 🌐 From website first' : 'The Photo library is empty: add photos with 🌐 Add from website or ⬆ Upload first');
+    if (!ph.length) return toast(isP ? 'The Product library is empty: add products with 🌐 From website first' : 'The Lifestyle photo library is empty: add photos with 🌐 Add from website or ⬆ Upload first');
     const cur = slotVal(kits[f.id] || {}, slot), w = document.createElement('div'); w.className = 'wpk';
-    w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🖼 ' + esc(slotLabel(slot)) + ' from the ' + (isP ? 'Product' : 'Photo') + ' library</b><span>' + ph.length + ' saved</span><button class="btn small" type="button" data-x>Close</button></div>' +
+    w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🖼 ' + esc(slotLabel(slot)) + ' from the ' + (isP ? 'Product' : 'Lifestyle photo') + ' library</b><span>' + ph.length + ' saved</span><button class="btn small" type="button" data-x>Close</button></div>' +
       '<div class="wpk-g">' + ph.map((x, i) => '<button type="button" data-i="' + i + '"' + (x.u === cur ? ' class="on"' : '') + ' title="Use this one"><img src="' + esc(x.u) + '" alt="" loading="lazy">' + esc(String(x.l || '').slice(0, 48)) + '</button>').join('') + '</div></div>';
     document.body.appendChild(w);
     w.addEventListener('click', e => {
@@ -1882,8 +1898,8 @@
       return useImage(f, b.dataset.bka === 'usebanner' ? 'banner' : 'lifestyle', photo.u);
     }
     if (photo && b.dataset.bka === 'libdel') {
-      if (!confirm('Remove this photo from ' + f.name + '’s photo library?' + (k.banner === photo.u || k.lifestyle === photo.u ? '\n\nIt stays the ' + (k.banner === photo.u ? 'banner' : 'lifestyle photo') + ' until you pick another.' : ''))) return;
-      try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).filter(x => x !== photo)); renderDetail(); toast('Removed from the photo library'); } catch (x) { toast(x.message || String(x)); }
+      if (!confirm('Remove this photo from ' + f.name + '’s lifestyle photo library?' + (k.banner === photo.u || k.lifestyle === photo.u ? '\n\nIt stays the ' + (k.banner === photo.u ? 'banner' : 'lifestyle photo') + ' until you pick another.' : ''))) return;
+      try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).filter(x => x !== photo)); renderDetail(); toast('Removed from the lifestyle photo library'); } catch (x) { toast(x.message || String(x)); }
       return;
     }
     if (b.dataset.bka === 'del') { if (confirm('Remove the ' + slotLabel(slot).toLowerCase() + ' from ' + f.name + '’s brand kit?')) bkSet(f, slot, ''); }
@@ -1912,7 +1928,7 @@
     if (slot === 'photos') {
       try {
         const add = []; for (const fl of files.slice(0, 20)) add.push({ u: await bkShrink(fl, BK_MAX.lifestyle), l: fl.name.replace(/\.[a-z0-9]+$/i, '') });
-        kits[f.id] = await SIBrand.setList(f.id, 'photos', ((kits[f.id] || {}).photos || []).concat(add)); renderDetail(); toast('Added ' + add.length + ' to the photo library');
+        kits[f.id] = await SIBrand.setList(f.id, 'photos', ((kits[f.id] || {}).photos || []).concat(add)); renderDetail(); toast('Added ' + add.length + ' to the lifestyle photo library');
       } catch (x) { toast(x.message || 'Couldn’t read that image'); }
       return;
     }
