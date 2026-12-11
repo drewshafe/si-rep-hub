@@ -63,7 +63,16 @@
   .bkit:not([open]) summary::after { transform:rotate(-90deg); }
   .bkit summary .n { font-size:11.5px; font-weight:700; color:var(--muted); }
   .bkit .bk-note { font-size:12px; color:var(--muted); margin:-4px 0 12px; }
-  .bkit .bk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; padding-bottom:16px; }
+  .bkit .bk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(max(150px, 30%), 1fr)); gap:12px; padding-bottom:16px; }
+  .bk-ord { font-size:12.5px; color:var(--muted); margin:0 0 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .bk-grid.arranging > [data-tile] { cursor:grab; position:relative; outline:1.5px dashed var(--accent); outline-offset:-1px; }
+  .bk-grid.arranging > .dragging { opacity:.45; }
+  .bk-grid.arranging > .drop-before { box-shadow:-4px 0 0 var(--accent); } .bk-grid.arranging > .drop-after { box-shadow:4px 0 0 var(--accent); }
+  .bk-mv { display:flex; gap:4px; justify-content:flex-end; margin:-2px 0 0; }
+  .bk-mv button { border:1px solid var(--line); background:var(--card, #fff); border-radius:6px; font-size:11px; padding:2px 7px; cursor:pointer; color:var(--ink); }
+  .bk-mv button:hover { border-color:var(--accent); color:var(--accent); }
+  .bk-lib.prod .bk-ph { aspect-ratio:1; background:#fff; } .bk-lib.prod .bk-ph img { object-fit:contain; }
+  .bk-pn { position:absolute; left:0; right:0; bottom:0; padding:3px 6px; font-size:10.5px; background:rgba(255,255,255,.88); color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .bk-t { border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:7px; min-width:0; }
   .bk-pv { height:84px; border-radius:8px; background:repeating-conic-gradient(#eceef4 0% 25%, #f8f9fc 0% 50%) 0 0/12px 12px; display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-size:22px; }
   .dgrp + .dgrp { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
@@ -414,10 +423,10 @@
       '<button class="btn" type="button" data-act="edit">✎ Edit details</button>' +
       '<button class="btn' + (editing ? ' primary' : '') + '" type="button" data-act="customize">' + (editing ? '✓ Done customizing' : '🎨 Customize') + '</button>' +
       '<button class="btn ' + (f.archived ? '' : 'danger') + '" type="button" data-act="archive">' + (f.archived ? 'Restore' : 'Archive') + '</button>';
-    renderKit(f);
-    renderBrief(f);
     const it = itemsFor(f.id);
     if (!editing || curFor !== f.id || !cur) { cur = layoutOf(f.id); curFor = f.id; }
+    renderKit(f);
+    renderBrief(f);
     $('dhead').style.background = cur.head.bg || ''; $('dhead').style.color = cur.head.ink || ''; $('dhead').classList.toggle('inked', !!cur.head.ink);
     $('detailView').classList.toggle('editing', editing);
     $('editbar').innerHTML = editing ? editbarHtml() : '';
@@ -1506,8 +1515,12 @@
     const n = SIBrand.SLOTS.filter(s => k[s.k]).length;
     el.innerHTML = '<summary>🎨 Brand kit <span class="n">' + n + ' of ' + SIBrand.SLOTS.length + '</span></summary>' +
       '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.') + '</div>' +
-      '<div class="bk-grid">' + SIBrand.SLOTS.filter(s => !PHOTO_SLOTS.includes(s.k) || s.k === PHOTO_SLOTS[0]).map(s =>
-        s.k === PHOTO_SLOTS[0] ? photoTile(k) : slotTile(s, k)).join('') + colorsTile(k) + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
+      (editing ? '<div class="bk-ord">↔ Drag the tiles (or use ◀ ▶) to set their order. It saves with this layout. <button class="btn small ghost" type="button" data-bka="ordreset">↺ Default order</button></div>' : '') +
+      '<div class="bk-grid' + (editing ? ' arranging' : '') + '">' + kitOrder().map(key => {
+        const h = key === 'photos' ? photoTile(k) : key === 'colors' ? colorsTile(k) : slotTile(SIBrand.SLOTS.find(s => s.k === key), k), at = h.indexOf('>') + 1;
+        return h.slice(0, 4) + ' data-tile="' + key + '"' + (editing ? ' draggable="true"' : '') + h.slice(4, at) +
+          (editing ? '<div class="bk-mv"><button type="button" data-bka="mvL" title="Move earlier">◀</button><button type="button" data-bka="mvR" title="Move later">▶</button></div>' : '') + h.slice(at);
+      }).join('') + '</div><input type="file" id="bkFile" accept="image/*" hidden>';
     panelCounts();
   }
   // One tile per image slot (also used, smaller, inside the photo tile).
@@ -1517,13 +1530,15 @@
   const slotLabel = slot => lsN(slot) ? 'Lifestyle ' + lsN(slot) : slot === 'lifestyle' ? 'Lifestyle 1' : ((SIBrand.SLOTS.find(s => s.k === slot) || {}).label || 'image');
   const isPhotoSlot = slot => slot === 'hero' || slot === 'banner' || slot === 'lifestyle' || !!lsN(slot);
   function slotTile(s, k, mini) {
-    const v = slotVal(k, s.k), lsx = s.k === 'lifestyle' || lsN(s.k);
+    const v = slotVal(k, s.k);
     return '<div class="bk-t' + (mini ? ' bk-mini' : '') + '" data-bk="' + s.k + '"><div class="bk-pv' + (isPhotoSlot(s.k) ? ' wide' : '') + '">' + (v ? '<img src="' + esc(v) + '" alt="">' : (s.k === 'lock' ? '🔒' : '＋')) + '</div>' +
           '<div class="bk-l">' + esc(s.label) + '</div><div class="bk-h">' + esc(s.hint) + '</div><div class="bk-a">' +
           (s.k === 'lock' ? '<button class="btn small primary" type="button" data-bka="build" title="Their logo inside the ShipInsure lock">🔒 Build</button>' : '') +
           (isPhotoSlot(s.k) ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the photos saved in the Photo library">🖼 Select image</button>' : '') +
-          (lsx || s.k === 'product' ? '<button class="btn small primary" type="button" data-bka="web" title="Pick one from the merchant’s website (needs the store URL on the folder)">🌐 From website</button>' : '') +
-          (s.k === 'product' ? '<button class="btn small" type="button" data-bka="prodweb" title="Save several of the store’s products (best sellers first). The Claim Wizard offers them for its demo order.">🛍 Products' + ((k.products || []).length ? ' (' + k.products.length + ')' : '') + '</button>' : '') +
+          (s.k === 'product' ? '<button class="btn small" type="button" data-bka="lib" title="Pick one of the products saved in the Product library">🖼 Select image</button>' : '') +
+          (['main', 'secondary', 'favicon'].includes(s.k) && !(k.lock && v === k.lock) ? '<button class="btn small" type="button" data-bka="uselock" title="' + (k.lock ? 'Use the Custom SI lock here' : 'Build the Custom SI lock first') + '">🔒 Use SI lock</button>' : '') +
+          (s.k === 'main' && v ? '<button class="btn small" type="button" data-bka="invert" title="Swap light and dark (e.g. a white logo for light backgrounds)">◐ Invert color</button>' : '') +
+          (s.k === 'product' ? '<button class="btn small primary" type="button" data-bka="prodweb" title="Pick products from the store (best sellers first). They save to the Product library; the Claim Wizard offers them for its demo order.">🌐 From website</button>' : '') +
           '<button class="btn small" type="button" data-bka="up">⬆ ' + (v ? 'Replace' : 'Upload') + '</button>' +
           (v ? '<button class="btn small ghost" type="button" data-bka="copy" title="Copy the image link">🔗</button><button class="btn small ghost" type="button" data-bka="del" title="Remove">✕</button>' :
             lsN(s.k) > 3 ? '<button class="btn small ghost" type="button" data-bka="lsdrop" title="Remove this block">✕</button>' : '') +
@@ -1533,8 +1548,20 @@
   // from the store or uploaded, each one click from being the banner or the lifestyle photo. The three
   // slots stay exactly what the tools use today; the library only adds options.
   const PHOTO_SLOTS = ['hero', 'banner', 'lifestyle'];
+  // Tile order: kept on the Brand kit block of the layout (so a published default carries it).
+  const KIT_TILES = ['main', 'secondary', 'lock', 'colors', 'favicon', 'product', 'photos'];
+  const kitBlock = () => cur && cur.blocks.find(b => b.id === 'kit' && b.type === 'panel');
+  function kitOrder() {
+    const b = kitBlock(), o = (b && Array.isArray(b.order) ? b.order : []).filter((x, i, a) => KIT_TILES.includes(x) && a.indexOf(x) === i);
+    return o.concat(KIT_TILES.filter(x => !o.includes(x)));
+  }
+  function kitMove(key, to) {
+    const b = kitBlock(); if (!b) return;
+    const o = kitOrder().filter(x => x !== key); o.splice(Math.max(0, Math.min(o.length, to)), 0, key);
+    b.order = o; renderDetail(); queueSave();
+  }
   function photoTile(k) {
-    const ph = k.photos || [], more = k.lifestyles || [], nLs = 1 + Math.max(2, more.length);
+    const ph = k.photos || [], pr = k.products || [], more = k.lifestyles || [], nLs = 1 + Math.max(2, more.length);
     const slots = [{ k: 'hero', label: 'Hero', hint: 'Hero image' }, { k: 'banner', label: 'Banner', hint: 'Wide banner image' }, { k: 'lifestyle', label: 'Lifestyle 1', hint: 'Their products in use' }]
       .concat(Array.from({ length: nLs - 1 }, (_, i) => ({ k: 'lifestyle:' + (i + 2), label: 'Lifestyle ' + (i + 2), hint: 'Another lifestyle photo' })));
     const inUse = u => slots.filter(s => slotVal(k, s.k) === u).map(s => s.label);
@@ -1549,7 +1576,12 @@
         return '<div class="bk-ph" data-pi="' + i + '" title="' + esc(x.l || '') + '"><img src="' + esc(x.u) + '" alt="" loading="lazy">' +
           (used.length ? '<i class="bk-used">' + used.join(' · ') + '</i>' : '') +
           '<div class="bk-pa"><button type="button" data-bka="usebanner" title="Make this the banner">Banner</button><button type="button" data-bka="uselife" title="Make this the lifestyle photo">Lifestyle</button>' +
-          '<button type="button" data-bka="libdel" title="Remove from the library">✕</button></div></div>'; }).join('') + '</div>' : '') + '</div>';
+          '<button type="button" data-bka="libdel" title="Remove from the library">✕</button></div></div>'; }).join('') + '</div>' : '') +
+      '<div class="bk-libh"><b>Product library</b><span>' + (pr.length ? pr.length + ' saved · the Claim Wizard uses them for its demo order' : 'Products from the store, for the product photo and the Claim Wizard') + '</span>' +
+      '<button class="btn small primary" type="button" data-bka="prodweb" title="Pick products from the store (best sellers first)">🌐 Add from website</button></div>' +
+      (pr.length ? '<div class="bk-lib prod">' + pr.map((x, i) => '<div class="bk-ph" data-pri="' + i + '" title="' + esc([x.name, x.price].filter(Boolean).join(' · ')) + '"><img src="' + esc(x.img) + '" alt="" loading="lazy">' +
+          (k.product === x.img ? '<i class="bk-used">Product photo</i>' : '') + (x.name ? '<small class="bk-pn">' + esc(String(x.name).slice(0, 40)) + '</small>' : '') +
+          '<div class="bk-pa"><button type="button" data-bka="useprod" title="Make this the product photo">Product photo</button><button type="button" data-bka="proddel" title="Remove from the library">✕</button></div></div>').join('') + '</div>' : '') + '</div>';
   }
   // Brand colors: primary + accent, used by the tools (lightbox border, second text color, …).
   function colorsTile(k) {
@@ -1662,7 +1694,7 @@
     if (!f.domain) return toast('Add ' + f.name + '’s store URL first (✎ Edit folder)');
     const origin = 'https://' + String(f.domain).replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
     const multi = slot === 'photos' || slot === 'products', isProd = slot === 'product' || slot === 'products';
-    const label = slot === 'photos' ? 'Photos for the library' : slot === 'products' ? 'Products' : isProd ? 'Product photo' : 'Lifestyle photo';
+    const label = slot === 'photos' ? 'Photos for the library' : slot === 'products' ? 'Products for the library' : isProd ? 'Product photo' : 'Lifestyle photo';
     const kit = kits[f.id] || {}, had = new Set((slot === 'photos' ? (kit.photos || []).map(x => x.u) : slot === 'products' ? (kit.products || []).map(x => x.img) : []).map(u => String(u).replace(/[?#].*$/, '')));
     const w = document.createElement('div'); w.className = 'wpk';
     w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🌐 ' + esc(label) + ' from ' + esc(f.domain) + '</b><span id="wpkNote">Looking at the store…</span><button class="btn small" type="button" data-x>Close</button></div><div class="wpk-g' + (isProd ? ' prod' : '') + '" id="wpkG"><div class="wpk-m">Finding images…</div></div></div>';
@@ -1675,16 +1707,7 @@
       $('wpkNote').textContent = note || '';
       $('wpkG').innerHTML = list.length ? list.slice(0, 48).map((x, i) => '<button type="button" data-i="' + i + '" title="Use this one"><img src="' + esc(sized(x.u, 400)) + '" alt="" loading="lazy" onerror="this.closest(\'button\').remove()">' + esc(String(x.l || '').slice(0, 48)) + '</button>').join('') : '<div class="wpk-m">No ' + label.toLowerCase() + 's found on ' + esc(f.domain) + '. Upload one instead.</div>';
     };
-    let shop = { product: [], lifestyle: [], shopify: false };
-    try { shop = await shopifyImages(origin); } catch (e) {}
-    if (shop.shopify) $('wpkNote').textContent = 'Sorting ' + (isProd ? 'product shots' : 'scenes from product shots') + '…';
-    add(await rankByLook((isProd ? shop.product : shop.lifestyle).slice(0, 160), isProd));
-    const signed = await SIsb.currentUser().catch(() => null);
-    paint(shop.shopify ? (list.length ? 'From the store’s products and collections' + (isProd ? ' (best sellers first)' : '') + '.' + (signed ? ' Reading the home page too…' : '') : '') : (signed ? 'Reading the home page…' : 'This doesn’t look like a Shopify store. Sign in so Claude can read its home page.'));
-    if (signed) {
-      try { const c = await claudeImages(origin); const before = list.length; isProd ? add(c.product) : list.unshift(...c.lifestyle.filter(x => !seen.has(key(x.u)) && seen.add(key(x.u)))); paint((shop.shopify ? 'From the store’s products, collections and home page.' : 'From the store’s home page.') + (list.length === before ? '' : '')); }
-      catch (e) { paint(list.length ? 'From the store’s products and collections (couldn’t read the home page).' : 'Couldn’t read ' + f.domain + '. Upload one instead.'); }
-    }
+    // Picks work as soon as the first images show (the home page is still being read after that).
     const picked = new Set();
     if (multi) new MutationObserver(() => $('wpkG') && $('wpkG').querySelectorAll('[data-i]').forEach(b => { b.classList.toggle('on', picked.has(+b.dataset.i)); const x = list[+b.dataset.i]; b.classList.toggle('had', !!x && had.has(String(x.u).replace(/[?#].*$/, ''))); })).observe($('wpkG'), { childList: true });
     if (multi) w.querySelector('[data-save]').addEventListener('click', async e => {
@@ -1695,6 +1718,7 @@
           const add = xs.map(x => ({ img: sized(x.u, 800), name: x.l || '', price: x.price || '', url: x.url || '' }));
           const keep = (kit.products || []).filter(p => !add.some(a => a.img.replace(/[?#].*$/, '') === String(p.img).replace(/[?#].*$/, '')));
           kits[f.id] = await SIBrand.setList(f.id, 'products', add.concat(keep));
+          if (!kits[f.id].product && add[0]) { try { kits[f.id] = await SIBrand.set(f.id, 'product', add[0].img); } catch (er) {} }
         } else {
           const add = [];
           for (const x of xs) { let v = sized(x.u, BK_MAX.lifestyle); try { const r = await fetch(v); if (r.ok) v = await bkShrink(await r.blob(), BK_MAX.lifestyle); } catch (er) {} add.push({ u: v, l: x.l || '' }); }
@@ -1714,6 +1738,16 @@
       w.remove();
       bkSet(f, slot, v);
     });
+    let shop = { product: [], lifestyle: [], shopify: false };
+    try { shop = await shopifyImages(origin); } catch (e) {}
+    if (shop.shopify) $('wpkNote').textContent = 'Sorting ' + (isProd ? 'product shots' : 'scenes from product shots') + '…';
+    add(await rankByLook((isProd ? shop.product : shop.lifestyle).slice(0, 160), isProd));
+    const signed = await SIsb.currentUser().catch(() => null);
+    paint(shop.shopify ? (list.length ? 'From the store’s products and collections' + (isProd ? ' (best sellers first)' : '') + '.' + (signed ? ' Reading the home page too…' : '') : '') : (signed ? 'Reading the home page…' : 'This doesn’t look like a Shopify store. Sign in so Claude can read its home page.'));
+    if (signed) {
+      try { const c = await claudeImages(origin); const before = list.length; isProd ? add(c.product) : list.unshift(...c.lifestyle.filter(x => !seen.has(key(x.u)) && seen.add(key(x.u)))); paint((shop.shopify ? 'From the store’s products, collections and home page.' : 'From the store’s home page.') + (list.length === before ? '' : '')); }
+      catch (e) { paint(list.length ? 'From the store’s products and collections (couldn’t read the home page).' : 'Couldn’t read ' + f.domain + '. Upload one instead.'); }
+    }
   }
   async function bkSet(f, slot, v) {
     try {
@@ -1732,14 +1766,28 @@
   }
   async function useImage(f, slot, u) {
     const k = kits[f.id] || {}, old = slotVal(k, slot);
+    if (slot === 'product') {
+      if (old && old !== u && !(k.products || []).some(x => x.img === old)) { try { kits[f.id] = await SIBrand.setList(f.id, 'products', (k.products || []).concat([{ img: old, name: 'Previous product photo', price: '', url: '' }])); } catch (x) {} }
+      return bkSet(f, slot, u);
+    }
     if (old && old !== u && !(k.photos || []).some(x => x.u === old)) { try { kits[f.id] = await SIBrand.setList(f.id, 'photos', (k.photos || []).concat([{ u: old, l: 'Previous ' + slotLabel(slot).toLowerCase() }])); } catch (x) {} }
     return bkSet(f, slot, u);
   }
+  async function bkInvert(url) {
+    const blob = await (await fetch(url)).blob(), src = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Couldn’t read that image')); i.src = src; });
+      const w = img.naturalWidth || 600, h = img.naturalHeight || 200, c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = 255 - d.data[i]; d.data[i + 1] = 255 - d.data[i + 1]; d.data[i + 2] = 255 - d.data[i + 2]; }
+      x.putImageData(d, 0, 0); return c.toDataURL('image/png');
+    } finally { URL.revokeObjectURL(src); }
+  }
   function libPick(f, slot) {
-    const ph = (kits[f.id] || {}).photos || [];
-    if (!ph.length) return toast('The Photo library is empty: add photos with 🌐 Add from website or ⬆ Upload first');
+    const isP = slot === 'product', ph = isP ? ((kits[f.id] || {}).products || []).map(x => ({ u: x.img, l: x.name })) : (kits[f.id] || {}).photos || [];
+    if (!ph.length) return toast(isP ? 'The Product library is empty: add products with 🌐 From website first' : 'The Photo library is empty: add photos with 🌐 Add from website or ⬆ Upload first');
     const cur = slotVal(kits[f.id] || {}, slot), w = document.createElement('div'); w.className = 'wpk';
-    w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🖼 ' + esc(slotLabel(slot)) + ' from the Photo library</b><span>' + ph.length + ' saved</span><button class="btn small" type="button" data-x>Close</button></div>' +
+    w.innerHTML = '<div class="wpk-b"><div class="wpk-h"><b>🖼 ' + esc(slotLabel(slot)) + ' from the ' + (isP ? 'Product' : 'Photo') + ' library</b><span>' + ph.length + ' saved</span><button class="btn small" type="button" data-x>Close</button></div>' +
       '<div class="wpk-g">' + ph.map((x, i) => '<button type="button" data-i="' + i + '"' + (x.u === cur ? ' class="on"' : '') + ' title="Use this one"><img src="' + esc(x.u) + '" alt="" loading="lazy">' + esc(String(x.l || '').slice(0, 48)) + '</button>').join('') + '</div></div>';
     document.body.appendChild(w);
     w.addEventListener('click', e => {
@@ -1748,6 +1796,16 @@
       w.remove(); if (x.u !== cur) useImage(f, slot, x.u);
     });
   }
+  let tileDrag = null;
+  $('bkit').addEventListener('dragstart', e => { const t = editing && e.target.closest && e.target.closest('[data-tile]'); if (!t) return; tileDrag = t.dataset.tile; t.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', tileDrag); } catch (x) {} });
+  $('bkit').addEventListener('dragover', e => { if (!tileDrag) return; const t = e.target.closest('[data-tile]'); if (!t) return; e.preventDefault(); $('bkit').querySelectorAll('.drop-before, .drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after')); if (t.dataset.tile !== tileDrag) { const r = t.getBoundingClientRect(); t.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after'); } });
+  $('bkit').addEventListener('dragend', () => { tileDrag = null; $('bkit').querySelectorAll('.dragging, .drop-before, .drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
+  $('bkit').addEventListener('drop', e => {
+    const t = tileDrag && e.target.closest('[data-tile]'); if (!t) return; e.preventDefault();
+    const key = tileDrag, after = t.classList.contains('drop-after'); tileDrag = null;
+    if (t.dataset.tile === key) return renderDetail();
+    const o = kitOrder().filter(x => x !== key); kitMove(key, o.indexOf(t.dataset.tile) + (after ? 1 : 0));
+  });
   $('bkit').addEventListener('toggle', e => { try { localStorage.setItem('si_bkit_open', e.target.open ? '1' : '0'); } catch (x) {} });
   $('bkit').addEventListener('click', async e => {
     const b = e.target.closest('[data-bka]'); if (!b) return;
@@ -1756,6 +1814,25 @@
     if (b.dataset.bka === 'up') { const inp = $('bkFile'); inp.dataset.slot = slot; inp.click(); }
     if (b.dataset.bka === 'web') return webPick(f, slot);
     if (b.dataset.bka === 'lib') return libPick(f, slot);
+    if (b.dataset.bka === 'mvL' || b.dataset.bka === 'mvR') { const key = b.closest('[data-tile]').dataset.tile, o = kitOrder(); return kitMove(key, o.indexOf(key) + (b.dataset.bka === 'mvL' ? -1 : 1)); }
+    if (b.dataset.bka === 'ordreset') { const kb = kitBlock(); if (kb) { delete kb.order; renderDetail(); queueSave(); } return; }
+    if (b.dataset.bka === 'uselock') {
+      if (!k.lock) return toast('Build the Custom SI lock first (🔒 Build on the Custom SI lock tile)');
+      if (slotVal(k, slot) && !confirm('Replace ' + f.name + '’s ' + slotLabel(slot).toLowerCase() + ' with the Custom SI lock?')) return;
+      return bkSet(f, slot, k.lock);
+    }
+    if (b.dataset.bka === 'invert') {
+      if (!k.main) return;
+      b.disabled = true; b.textContent = 'Inverting…';
+      try { return await bkSet(f, 'main', await bkInvert(k.main)); } catch (x) { b.disabled = false; b.textContent = '◐ Invert color'; return toast('Couldn’t invert it: ' + (x.message || x)); }
+    }
+    const pp = b.closest('[data-pri]'), prod = pp && (k.products || [])[+pp.dataset.pri];
+    if (prod && b.dataset.bka === 'useprod') return useImage(f, 'product', prod.img);
+    if (prod && b.dataset.bka === 'proddel') {
+      if (!confirm('Remove ' + (prod.name ? '“' + prod.name + '”' : 'this product') + ' from ' + f.name + '’s product library?')) return;
+      try { kits[f.id] = await SIBrand.setList(f.id, 'products', (k.products || []).filter(x => x !== prod)); renderDetail(); toast('Removed from the product library'); } catch (x) { toast(x.message || String(x)); }
+      return;
+    }
     if (b.dataset.bka === 'lsadd' || b.dataset.bka === 'lsdrop') {
       const arr = (k.lifestyles || []).slice(); while (arr.length < 2) arr.push('');
       if (b.dataset.bka === 'lsadd') { if (arr.length >= 12) return toast('That’s the most lifestyle blocks a kit can hold'); arr.push(''); }
