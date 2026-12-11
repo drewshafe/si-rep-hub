@@ -223,6 +223,16 @@
      The sections are blocks on a 6-column grid: ⅓ = 2, ½ = 3, ⅔ = 4, Full = 6 columns. */
   .sections { grid-template-columns:repeat(6, minmax(0, 1fr)); }
   .blk { grid-column:span 2; position:relative; min-width:0; }
+  /* Packed like a masonry wall: 1px rows, each card spans its own height (packBlocks), so a shorter card
+     isn't stretched and the next card in order fills the space under it. */
+  #sections { grid-auto-rows:1px; row-gap:0; align-items:start; }
+  #sections > .blk { align-self:start; }
+  .bbody[style] { overflow:auto; overscroll-behavior:contain; }
+  .bresize-v { display:none; position:absolute; left:24px; right:24px; bottom:-8px; height:12px; cursor:ns-resize; touch-action:none; z-index:2; }
+  .editing .bresize-v { display:block; }
+  .bresize-v::after { content:''; position:absolute; top:4px; left:50%; width:36px; margin-left:-18px; height:4px; border-radius:2px; background:#b9bfe8; }
+  .bresize-v:hover::after { background:var(--accent); }
+  .bh-tag { font-size:10.5px; font-weight:700; color:var(--accent); padding:0 4px; }
   .blk.w3 { grid-column:span 3; } .blk.w4 { grid-column:span 4; } .blk.w6 { grid-column:span 6; }
   .blk h3 { color:var(--blk-ink, var(--muted)); }
   .dhead.inked a, .dhead.inked .fsub { color:inherit; opacity:.85; }
@@ -438,6 +448,7 @@
     if (keepFocus && keepFocus.isConnected) { try { keepFocus.focus({ preventScroll: true }); if (sel) keepFocus.setSelectionRange(sel[0], sel[1]); } catch (x) {} }
     panelCounts();
     fillDevices();
+    blkRO.disconnect(); $('sections').querySelectorAll(':scope > .blk').forEach(x => blkRO.observe(x)); packBlocks();
   }
   // One built-in section's content (its saves, upload / link buttons, ROI tools).
   function sectionInner(s, it, b) {
@@ -708,9 +719,18 @@
       '<button class="btn small primary" type="button" data-eact="done">Done</button>' +
       '<span class="lstatus' + (lstatus[1] ? ' warn' : '') + '">' + esc(lstatus[0]) + '</span></div>';
   }
+  // Masonry packing: each card spans as many 1px rows as it is tall (+ the gap).
+  function packBlocks() {
+    const g = $('sections'); if (!g) return;
+    const gap = parseFloat(getComputedStyle(g).columnGap) || 14;
+    g.querySelectorAll(':scope > .blk').forEach(x => { const span = Math.ceil(x.getBoundingClientRect().height + gap); if (x.style.gridRowEnd !== 'span ' + span) x.style.gridRowEnd = 'span ' + span; });
+  }
+  let packQ = 0;
+  const blkRO = new ResizeObserver(() => { if (!packQ) packQ = requestAnimationFrame(() => { packQ = 0; packBlocks(); }); });
   function toolsHtml(b) {
     return '<div class="btools"><button class="bdrag" type="button" data-bact="drag" title="Drag to move">⠿</button><span class="sep"></span>' +
       WIDTHS.map(([w, l]) => '<button type="button" data-bact="width" data-w="' + w + '" class="' + (b.w === w ? 'on' : '') + '" title="' + l + ' width">' + l + '</button>').join('') +
+      (b.h ? '<span class="sep"></span><button type="button" data-bact="hauto" title="Back to full height">↕ Auto</button>' : '') +
       '<span class="sep"></span><button type="button" data-bact="style" class="' + (styling === b.id ? 'on' : '') + '" title="Rename and recolor">🎨</button>' +
       '<button type="button" data-bact="hide" title="' + (b.hidden ? 'Show this card' : 'Hide this card') + '">' + (b.hidden ? '🙈' : '👁') + '</button>' +
       (b.type !== 'section' && b.type !== 'group' && b.type !== 'panel' ? '<button type="button" data-bact="del" title="Delete this block">✕</button>' : '') + '</div>' +
@@ -782,6 +802,10 @@
     const col = !editing && collapsedSet().has(b.id);
     let inner = pn ? '<h3>' + iconOf(b, pn.emoji) + ' ' + esc(b.title || pn.label) + ' <span class="n pn"></span></h3><div class="pslot" data-panel="' + pn.id + '"></div>' : g ? groupInner(g, it, b) : s ? sectionInner(s, it, b) : customInner(b);
     if (!editing) inner = inner.replace('</h3>', '<button class="bcol" type="button" data-bcol title="' + (col ? 'Expand' : 'Collapse') + '" aria-expanded="' + !col + '">▾</button></h3>');
+    // Everything under the title sits in .bbody, so a card can be shortened (its content then scrolls).
+    const hEnd = b.type === 'heading' ? -1 : inner.indexOf('</h3>');
+    if (hEnd > -1) inner = inner.slice(0, hEnd + 5) + '<div class="bbody"' + (b.h ? ' style="max-height:' + b.h + 'px"' : '') + '>' + inner.slice(hEnd + 5) + '</div>' +
+      (editing ? '<span class="bresize-v" data-bact="hresize" title="Drag to shorten or lengthen this card"></span>' : '');
     return '<div class="sec blk bt-' + b.type + ' w' + b.w + (b.hidden ? ' is-hidden' : '') + (col ? ' collapsed' : '') + '" data-bid="' + esc(b.id) + '"' + (s ? ' data-sec="' + s.kind + '"' : '') + (style ? ' style="' + esc(style) + '"' : '') + '>' +
       (editing ? toolsHtml(b) : '') + inner + (editing && styling === b.id ? styleHtml(b) : '') + '</div>';
   }
@@ -911,6 +935,7 @@
     else if (act === 'hide') b.hidden = !b.hidden;
     else if (act === 'del') { if (!confirm('Delete this ' + (TYPE_LABEL[b.type] || '').toLowerCase() + ' block?')) return; cur.blocks = cur.blocks.filter(x => x !== b); }
     else if (act === 'clr') delete b[btn.dataset.f];
+    else if (act === 'hauto') delete b.h;
     else if (act === 'iup') { const f = btn.parentNode.querySelector('[data-bfile]'); if (f) f.click(); return; }
     else if (act === 'iclr') delete b.icon;
     else if (act === 'lnkadd') (b.links = b.links || []).push({ label: '', url: '' });
@@ -944,11 +969,18 @@
   });
   // Drag ⠿ to move, drag the right edge to resize (pointer events: works inside the Hub's frame).
   $('sections').addEventListener('pointerdown', e => {
-    const h = e.target.closest('[data-bact="drag"], [data-bact="resize"]'); if (!h || !editing) return;
+    const h = e.target.closest('[data-bact="drag"], [data-bact="resize"], [data-bact="hresize"]'); if (!h || !editing) return;
     const el = h.closest('[data-bid]'), b = blockOf(el); if (!b) return;
     e.preventDefault();
     let move;
-    if (h.dataset.bact === 'drag') {
+    if (h.dataset.bact === 'hresize') {
+      const body = el.querySelector('.bbody'); if (!body) return;
+      const top = body.getBoundingClientRect().top, was = body.style.maxHeight; body.style.maxHeight = ''; const full = body.scrollHeight; body.style.maxHeight = was;
+      move = ev => {
+        const hh = Math.round(ev.clientY - top);
+        if (hh >= full - 6) { delete b.h; body.removeAttribute('style'); } else { b.h = Math.max(60, hh); body.style.maxHeight = b.h + 'px'; }
+      };
+    } else if (h.dataset.bact === 'drag') {
       el.classList.add('dragging');
       move = ev => {
         const t = document.elementFromPoint(ev.clientX, ev.clientY), over = t && t.closest('#sections > .blk');
@@ -973,6 +1005,7 @@
       const ids = [...$('sections').querySelectorAll(':scope > [data-bid]')].map(n => n.dataset.bid);
       cur.blocks.sort((a, c) => ids.indexOf(a.id) - ids.indexOf(c.id));
       queueSave();
+      if (h.dataset.bact === 'hresize') renderDetail();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   });
