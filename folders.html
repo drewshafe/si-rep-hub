@@ -198,9 +198,9 @@
   .row .ord { flex:0 0 auto; width:18px; height:18px; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; font-weight:800; display:none; align-items:center; justify-content:center; }
   .row .ord.on { display:inline-flex; }
   .row .rn-edit { width:100%; font-weight:600; border:1px solid var(--accent); border-radius:6px; padding:3px 7px; outline:none; }
-  .optbar { display:none; gap:6px; margin-top:8px; padding-top:10px; border-top:1px dashed var(--line); align-items:center; }
+  .optbar { display:none; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:10px; border-top:1px dashed var(--line); align-items:center; }
   .optbar.on { display:flex; }
-  .optbar .hint { font-size:11.5px; color:var(--muted); margin-right:auto; }
+  .optbar .hint { font-size:11.5px; color:var(--muted); margin-right:auto; flex:1 1 140px; }
   .roiadd { display:flex; gap:6px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
   .roiadd input { flex:1; min-width:0; border:1px solid var(--line); border-radius:8px; padding:6px 10px; background:var(--page); color:var(--ink); font-size:12.5px; }
   .roiadd input:focus { outline:none; border-color:var(--accent); }
@@ -242,6 +242,18 @@
   .brl .bt span.on { color:var(--ok); background:var(--ok-soft); }
   .brl .bra { display:flex; gap:8px; flex-wrap:wrap; padding:12px 0 16px; }
   .brl .brempty { font-size:12.5px; color:var(--muted); padding:6px 0 2px; }
+  .brsub { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--ink); padding:12px 2px 4px; border-bottom:1px solid var(--line); margin-bottom:2px; }
+  .brsub .logo { width:22px; height:22px; border-radius:6px; font-size:9px; }
+  .brsub .n { font-size:10.5px; font-weight:700; color:var(--muted); background:#f1f2f7; border-radius:20px; padding:0 7px; }
+  .brsub .bs-none { font-size:11.5px; font-weight:500; color:var(--muted); }
+  .cmb { width:100%; border-collapse:collapse; font-size:12.5px; margin:10px 0 6px; }
+  .cmb th, .cmb td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .cmb th:first-child, .cmb td:first-child { text-align:left; color:var(--muted); font-weight:600; }
+  .cmb th { font-size:11px; color:var(--muted); font-weight:700; white-space:normal; max-width:130px; vertical-align:bottom; }
+  .cmb td.c, .cmb th.c { background:var(--accent-soft); color:var(--ink); font-weight:800; }
+  .cmb-mode { display:flex; gap:14px; font-size:12.5px; margin:4px 0 2px; flex-wrap:wrap; }
+  .cmb-mode label { display:flex; align-items:center; gap:5px; cursor:pointer; }
+  .cmb-note { font-size:11.5px; color:var(--muted); line-height:1.45; }
   .pick-list { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px; margin:8px 0 4px; }
   .pick-list label { display:flex; align-items:center; gap:9px; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; }
   .pick-list label:hover { background:var(--page); }
@@ -522,6 +534,7 @@
   // One built-in section's content (its saves, upload / link buttons, ROI tools).
   function sectionInner(s, it, b) {
       const rows = it[s.kind];
+      const fam = s.kind === 'roi' ? groupCalcs() : [], famN = fam.reduce((n, x) => n + x.rows.length, 0);   // a group: its brands' calcs too
       const acts = (DOC_KINDS[s.kind] ? '<button class="btn small" type="button" data-act="upload" title="' + (MOCKUP_KINDS[s.kind] ? 'Upload an existing mockup (PDF or image)' : 'Upload an existing PDF or Word file') + '">⬆ Upload</button><button class="btn small" type="button" data-act="addlink" title="' + (MOCKUP_KINDS[s.kind] ? 'File a link to an existing mockup (e.g. Figma)' : 'File a link to an existing doc (e.g. Google Doc)') + '">🔗 Add link</button>' : '') +
         (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
           '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') +
@@ -531,13 +544,14 @@
           '<button class="btn small" type="button" data-act="addlink" title="File a link to a deck (Google Slides previews here)">🔗 Link</button>' : '') +
         (KIT_TOOLS[s.kind] ? '<button class="btn small primary" type="button" data-act="kitcustom" title="' + esc(KIT_TOOLS[s.kind].title) + '">' + esc(KIT_TOOLS[s.kind].label) + '</button>' : '');
       const mk = s.kind === 'checkout' ? rows.filter(r => r.source === 'upload' || r.source === 'link') : [];
-      return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length ? ' <span class="n">' + rows.length + '</span>' : '') +
+      return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length + famN ? ' <span class="n">' + (rows.length + famN) + '</span>' : '') +
         (acts ? '<span class="docacts">' + acts + '</span>' : '') + '</h3>' +
-        (rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'deck' ? 'make one with ▶ View/Edit Deck (fills from the Brand kit), or ⬆ Upload Deck / 🔗 Link your own.' : s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
-        (s.kind === 'roi' && rows.length ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
+        (fam.length ? famRows(s, rows, fam) : rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'deck' ? 'make one with ▶ View/Edit Deck (fills from the Brand kit), or ⬆ Upload Deck / 🔗 Link your own.' : s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
+        (s.kind === 'roi' && (rows.length || famN) ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
           '<button class="btn small" type="button" data-act="optshort" title="Copy a short link to the ticked scenario' + (picks.length > 1 ? 's (options tabs, view only)' : ' (the merchant can save changes)') + '">🔗 Short link</button>' +
           '<button class="btn small" type="button" data-act="optopen" title="Open in a new window">↗</button>' +
+          '<button class="btn small" type="button" data-act="optcombine"' + (picks.length > 1 ? '' : ' disabled') + ' title="Make one calculator from the ticked ones: order volumes add up; AOV, claims rate and the other inputs average. Saved here.">🧮 Combine' + (picks.length > 1 ? ' (' + picks.length + ')' : '') + '</button>' +
           '<button class="btn small danger" type="button" data-act="optdel" title="Delete the ticked calculators (only the rep who created one can delete it)">🗑 Delete' + (picks.length > 1 ? ' (' + picks.length + ')' : '') + '</button></div>' : '') +
         (mk.length ? '<div class="optbar on"><span class="hint">' + (mkPicks.length ? mkPicks.length + ' mockup' + (mkPicks.length > 1 ? 's' : '') + ' ticked' : 'Tick the mockups to customize') + '</span>' +
           '<button class="btn small primary" type="button" data-act="mkcustom"' + (mkPicks.length ? '' : ' disabled') + ' title="Opens Checkout Experience with the ticked mockups loaded, one merchant view each">🎨 Customize Mockup' + (mkPicks.length > 1 ? 's (' + mkPicks.length + ')' : '(s)') + '</button></div>' : '') +
@@ -613,6 +627,16 @@
       devOf[id] = was; row.querySelectorAll('.devseg button').forEach(y => y.classList.toggle('on', y.dataset.v === was));
       toast('Couldn’t save that: ' + (x.message || x));
     }
+  }
+  // A group's ROI section: the group's own calcs, then each brand's, so any of them can go in one options link.
+  function groupCalcs() {
+    const g = folders.find(x => x.id === openId);
+    return isGroup(g) ? brandsOf(g).map(b => ({ b, rows: scenarios.filter(x => x.merchant_ref === b.id) })) : [];
+  }
+  function famRows(s, rows, fam) {
+    return (rows.length ? '<div class="brsub">🗂 This group <span class="n">' + rows.length + '</span></div>' + rows.map(r => rowHtml(s, r)).join('') : '') +
+      fam.map(x => '<div class="brsub">' + logoHtml(x.b) + esc(x.b.name) + (x.rows.length ? ' <span class="n">' + x.rows.length + '</span>' : ' <span class="bs-none">No calculators yet</span>') + '</div>' +
+        x.rows.map(r => rowHtml(s, r)).join('')).join('');
   }
   function rowHtml(s, r) {
     if (s.kind === 'roi') {
@@ -1290,6 +1314,7 @@
   async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch (x) { prompt('Copy this link:', t); } }
   async function makeShort(ids) {
     const f = folders.find(x => x.id === openId); if (!f || !ids.length) return;
+    if (ids.length > 8) return toast('A short link holds up to 8 calculators: untick ' + (ids.length - 8));
     if (shorts[f.id] === undefined) await loadShorts(f.id);
     if (shorts[f.id] === null) return toast('Short links need a one-time setup: run si-rep-hub/short-links.sql in Supabase');
     const had = shortOf(ids);
@@ -1316,6 +1341,7 @@
     }
     if (b.dataset.act === 'optopen' && picks.length) { const w = window.open('', '_blank'); const L = await optLink(); if (w) { w.opener = null; w.location = L; } else window.open(L, '_blank', 'noopener'); return; }
     if (b.dataset.act === 'optshort' && picks.length) return makeShort(picks.slice());
+    if (b.dataset.act === 'optcombine' && picks.length > 1) return combineCalcs();
     if (b.dataset.act === 'short') { const row = b.closest('[data-id]'); if (row) return makeShort([row.dataset.id]); return; }
     if (b.dataset.act === 'optdel' && picks.length) return deleteCalcs();
     if (b.dataset.act === 'mkcustom' && mkPicks.length) return customize('checkout', { ids: mkPicks.slice() });
@@ -1354,7 +1380,8 @@
     if (b.dataset.act === 'view') { window.open(CALC + 'proposal.html?id=' + encodeURIComponent(id), '_blank', 'noopener'); return; }
     if (b.dataset.act === 'load') {
       // Loading from a folder makes it the active merchant, then the Hub opens the right tab.
-      if (f) SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path });
+      const sc = kind === 'roi' && scenarios.find(x => x.id === id), cf = (sc && folders.find(x => x.id === sc.merchant_ref)) || f;   // a brand's calc (on its group's page): that brand
+      if (cf) SIsb.setActiveFolder({ id: cf.id, name: cf.name, logo_path: cf.logo_path });
       if (kind === 'roi') hub({ type: 'openScenario', id: id });
       else if (kind === 'onepager') { openOnePager({ asset: id }); return; }   // edits here, over the folder
       else hub({ type: 'openAsset', kind: kind, id: id });
@@ -1375,6 +1402,103 @@
       } catch (x) { toast('Couldn’t delete: ' + (x.message || x)); }
     }
   });
+
+  // ── 🧮 Combine calculators: one calc from the ticked ones, saved in this folder ──
+  // Order volume adds up (each calc converted to the first one's monthly / annual view), and so do claim
+  // counts. AOV, claims rate, product cost, shipping, CS, attach, rev share, premium, returns and cashback
+  // inputs average, by order volume (default) or simply. Every other setting (view, template, returns /
+  // cashback on or off, display) comes from the first ticked calc; the look is this folder's.
+  const CMB_AVG = ['aship', 'cs', 'attach', 'share', 'rr', 'rpc', 'arc', 'rlc', 'cb', 'mincb', 'cbrr'];
+  const cnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[,$%\s]/g, '')); return isFinite(n) ? n : null; };
+  const rnd = (n, d) => { const m = Math.pow(10, d == null ? 2 : d); return String(Math.round(n * m) / m); };
+  function combineQ(list, weighted) {
+    const base = list[0].q, view = base.get('view') || 'monthly';
+    const R = list.map(x => { const v = x.q.get('view') || 'monthly', k = v === view ? 1 : v === 'annual' ? 1 / 12 : 12; return { q: x.q, k, o: (cnum(x.q.get('orders')) || 0) * k, aov: cnum(x.q.get('aov')) }; });
+    const avg = vals => {
+      const u = vals.filter(x => x.v != null); if (!u.length) return null;
+      const W = weighted ? u.reduce((n, x) => n + x.w, 0) : 0;
+      return W > 0 ? u.reduce((n, x) => n + x.v * x.w, 0) / W : u.reduce((n, x) => n + x.v, 0) / u.length;
+    };
+    const out = new URLSearchParams(base.toString());
+    ['id', 'ids', 't', 'ts', 'opt', 'bld', 'folder', 'fname'].forEach(k => out.delete(k));
+    const tot = R.reduce((n, r) => n + r.o, 0);
+    if (R.some(r => r.q.get('orders'))) out.set('orders', rnd(tot, 0));
+    const put = (k, v, d) => { if (v != null) out.set(k, rnd(v, d)); };
+    put('aov', avg(R.map(r => ({ v: r.aov, w: r.o }))));
+    // Claims: a rate (%) or a count per period.
+    const ct = base.get('claimstype') || 'pct';
+    const claim = R.map(r => { const v = cnum(r.q.get('claims')); if (v == null) return { rate: null, count: null, w: r.o };
+      return (r.q.get('claimstype') || 'pct') === 'count' ? { count: v * r.k, rate: r.o ? v * r.k / r.o * 100 : null, w: r.o } : { rate: v, count: v / 100 * r.o, w: r.o }; });
+    if (ct === 'count') { if (claim.some(c => c.count != null)) out.set('claims', rnd(claim.reduce((n, c) => n + (c.count || 0), 0), 0)); }
+    else put('claims', avg(claim.map(c => ({ v: c.rate, w: c.w }))));
+    // Product cost: % of AOV or $ per order (converted to the first calc's type with each calc's AOV).
+    const gt = base.get('cogstype') || 'pct';
+    put('cogs', avg(R.map(r => { const v = cnum(r.q.get('cogs')), t = r.q.get('cogstype') || 'pct';
+      return { w: r.o, v: v == null ? null : t === gt ? v : !r.aov ? null : gt === 'pct' ? v / r.aov * 100 : v * r.aov / 100 }; })));
+    // Premium: only from calcs priced the same way as the first one.
+    const same = q => (q.get('premt') || '') === (base.get('premt') || '') && (q.get('template') || '') === (base.get('template') || '');
+    put('premium', avg(R.map(r => ({ v: same(r.q) ? cnum(r.q.get('premium')) : null, w: r.o }))));
+    CMB_AVG.forEach(k => put(k, avg(R.map(r => ({ v: cnum(r.q.get(k)), w: r.o })))));
+    return out;
+  }
+  async function combineCalcs() {
+    const f = folders.find(x => x.id === openId); if (!f) return;
+    const ids = picks.slice(); if (ids.length < 2) return toast('Tick 2 or more calculators to combine');
+    let list;
+    try {
+      list = await Promise.all(ids.map(async id => {
+        const c = await SIsb.loadConfig(id); if (!c) throw new Error('a calculator couldn’t be read');
+        const row = scenarios.find(x => x.id === id) || {}, fo = folders.find(x => x.id === (c.merchant_ref || row.merchant_ref));
+        return { id, name: (fo && fo.name) || c.merchant || row.merchant || 'Calculator', title: c.title || row.title || '', q: new URLSearchParams((c.data || {}).q || ''), hash: (c.data || {}).hash || '' };
+      }));
+    } catch (x) { return toast('Couldn’t load the calculators: ' + (x.message || x)); }
+    const names = [...new Set(list.map(x => x.name))], label = x => list.filter(y => y.name === x.name).length > 1 ? x.name + ' · ' + (x.title || 'Calc') : x.name;
+    const defTitle = ('Combined: ' + (names.length > 1 ? names.join(' + ') : list.map(x => x.title || 'Calc').join(' + '))).slice(0, 80);
+    const view = list[0].q.get('view') || 'monthly', per = view === 'annual' ? 'yr' : 'mo';
+    const show = (q, k) => { const v = q.get(k); if (v == null || v === '') return '—'; const n = cnum(v); if (n == null) return esc(v);
+      const t = k === 'claims' ? (q.get('claimstype') === 'count' ? '' : '%') : k === 'cogs' ? (q.get('cogstype') === 'flat' ? '$' : '%') : '';
+      return k === 'aov' || t === '$' || (k === 'premium' && q.get('premt') !== 'pct') ? '$' + n.toLocaleString() : n.toLocaleString() + (t === '%' || ['attach', 'share'].includes(k) ? '%' : ''); };
+    const LINES = [['orders', 'Orders / ' + per], ['aov', 'AOV'], ['claims', 'Claims'], ['cogs', 'Product cost'], ['attach', 'Attach rate'], ['share', 'Rev share'], ['premium', 'Premium']];
+    const dim = document.createElement('div'); dim.className = 'back-dim';
+    dim.innerHTML = '<div class="modal" style="width:min(720px,94vw)"><h3>🧮 Combine ' + list.length + ' calculators</h3>' +
+      '<p>One calculator for ' + esc(f.name) + ': order volumes add up, the other inputs average. Settings (view, template, returns, cashback) come from <b>' + esc(label(list[0])) + '</b>, the first one ticked.</p>' +
+      '<div class="cmb-mode"><span style="color:var(--muted);font-weight:600">Average by</span><label><input type="radio" name="cmbw" value="w" checked> Order volume (weighted)</label><label><input type="radio" name="cmbw" value="s"> Simple average</label></div>' +
+      '<div style="overflow:auto"><table class="cmb" id="cmbT"></table></div>' +
+      '<div class="cmb-note">Annual and monthly calcs are converted to ' + esc(view) + '. Product cost in $ or % is converted with each calc’s AOV. Premiums priced differently from the first calc are left out of the average.</div>' +
+      '<div class="field" style="margin-top:12px"><label>Name</label><input id="cmbN" value="' + esc(defTitle) + '"></div>' +
+      '<div class="err" id="cmbE"></div><div class="mactions"><button class="btn" type="button" id="cmbC">Cancel</button><button class="btn primary" type="button" id="cmbOk">Save combined calculator</button></div></div>';
+    document.body.appendChild(dim);
+    const close = () => dim.remove();
+    dim.addEventListener('mousedown', e => { if (e.target === dim) close(); });
+    dim.querySelector('#cmbC').onclick = close;
+    const weighted = () => dim.querySelector('input[name="cmbw"]:checked').value === 'w';
+    const paint = () => { const q = combineQ(list, weighted());
+      dim.querySelector('#cmbT').innerHTML = '<tr><th></th>' + list.map(x => '<th title="' + esc(x.name + (x.title ? ' · ' + x.title : '')) + '">' + esc(label(x)) + '</th>').join('') + '<th class="c">Combined</th></tr>' +
+        LINES.map(([k, l]) => '<tr><td>' + esc(l) + '</td>' + list.map(x => '<td>' + cell(x.q, k) + '</td>').join('') + '<td class="c">' + show(q, k) + '</td></tr>').join(''); };
+    // A calc in the other view: its orders converted, with what it says; a claim count keeps its own period.
+    const cell = (q, k) => { const v = q.get('view') || 'monthly', n = cnum(q.get('orders')), pp = v === 'annual' ? ' / yr' : ' / mo';
+      if (k === 'orders' && v !== view && n != null) return (v === 'annual' ? Math.round(n / 12) : n * 12).toLocaleString() + '<br><span style="color:var(--muted);font-size:11px">' + n.toLocaleString() + pp + '</span>';
+      if (k === 'claims' && q.get('claimstype') === 'count' && q.get('claims')) return show(q, k) + pp;
+      return show(q, k); };
+    dim.querySelectorAll('input[name="cmbw"]').forEach(r => r.onchange = paint);
+    paint();
+    dim.querySelector('#cmbOk').onclick = async () => {
+      const ok = dim.querySelector('#cmbOk'), title = dim.querySelector('#cmbN').value.trim() || defTitle;
+      ok.disabled = true; ok.textContent = 'Saving…';
+      try {
+        const q = combineQ(list, weighted()); q.set('mname', f.name);
+        await ensureLook(f, null, {});
+        const res = await SIsb.saveConfig({ merchant: f.name, merchant_ref: f.id, kind: 'proposal', title: title, data: { q: q.toString(), hash: list[0].hash } });
+        const link = CALC + 'proposal.html?id=' + res.id + '&t=' + res.edit_token;
+        let copied = false; try { await navigator.clipboard.writeText(link); copied = true; } catch (x) {}
+        close(); await loadAll();
+        picks = [res.id].concat(ids.filter(id => scenarios.some(x => x.id === id))); vTab = res.id;   // ready for an options link: combined first, then each one
+        renderDetail();
+        toast('Combined calculator saved' + (copied ? ' · link copied' : '') + '. It’s ticked first with the others: 📋 Copy options link or 🔗 Short link sends them all.', 5200);
+        if (!copied) prompt('Copy this link:', link);
+      } catch (x) { ok.disabled = false; ok.textContent = 'Save combined calculator'; dim.querySelector('#cmbE').textContent = x.message || String(x); }
+    };
+  }
 
   // 🗑 Delete the ticked ROI calculators. RLS lets only the creator delete one, so check what's left.
   async function deleteCalcs() {
