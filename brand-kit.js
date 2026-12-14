@@ -7,6 +7,9 @@
  *
  *   SIBrand.SLOTS                 [{ k, label, hint }]
  *   SIBrand.get(folderId)         → { main, secondary, hero, favicon, banner, lock } ('' when empty)
+ *                                   A brand in a group (merchant-groups.sql) with no main / secondary logo,
+ *                                   favicon or colors gets the group's: kit.inherited lists them, kit.groupName
+ *                                   names the group. SIBrand.get(id, { own: true }) = the brand's own values only.
  *   SIBrand.set(folderId, k, v)   v = data: URL (uploaded first), a URL, or '' to clear → the new kit
  *   SIBrand.store(dataUrl)        → a public URL (signed in), else the data URL back
  *   kit.colors = { primary, accent } (brand.colors; set with SIBrand.set(id, 'colors', {...}))
@@ -41,11 +44,15 @@
     try { if (window.SIsb && await SIsb.currentUser()) { const u = await SIsb.uploadLogo(dataUrl); if (u) return u; } } catch (e) {}
     return dataUrl;
   }
-  async function get(id) {
+  // Merchant Folders edits each brand's own kit: SIBrand.ownMode(true) there makes get / set / setList
+  // return the brand's own values (no group fallback filled in).
+  let OWN = false;
+  async function get(id, opts) {
     const out = { main: '', secondary: '', hero: '', favicon: '', banner: '', lifestyle: '', product: '', lock: '' };
     if (!id || !window.SIsb) return out;
     const c = await SIsb.client();
-    let r = await c.from('merchants').select('logo_path, brand, bld, cb').eq('id', id).single();
+    let r = await c.from('merchants').select('logo_path, brand, bld, cb, group_ref').eq('id', id).single();
+    if (r.error && /group_ref/.test(String(r.error.message || ''))) r = await c.from('merchants').select('logo_path, brand, bld, cb').eq('id', id).single();
     if (r.error && missingCol(r.error)) { r = await c.from('merchants').select('logo_path, bld, cb').eq('id', id).single(); if (r.data) r.data.noBrandCol = true; }
     if (r.error) throw r.error;
     const b = (r.data && r.data.brand) || {};
@@ -60,6 +67,24 @@
     const bb = ((r.data && r.data.bld) || {}).branding || {}, cb = ((r.data && r.data.cb) || {}).branding || {};
     out.accentFallback = HEX(bb.accent) || HEX(cb.accentHex) || HEX(cb.accent);
     if (r.data && r.data.noBrandCol) out.needsSql = true;
+    const gid = r.data && r.data.group_ref;
+    if (gid) {
+      out.groupId = gid;
+      try {
+        const g = await c.from('merchants').select('name, logo_path, brand').eq('id', gid).single();
+        if (g.data) {
+          out.groupName = g.data.name || '';
+          if (!(opts && opts.own != null ? opts.own : OWN)) {
+            const gb = g.data.brand || {}, gc = gb.colors || {}, inh = [];
+            if (!out.main && g.data.logo_path) { out.main = g.data.logo_path; inh.push('main'); }
+            ['secondary', 'favicon'].forEach(k => { if (!out[k] && typeof gb[k] === 'string' && gb[k]) { out[k] = gb[k]; inh.push(k); } });
+            if (!out.colors.primary && HEX(gc.primary)) { out.colors.primary = HEX(gc.primary); inh.push('colors.primary'); }
+            if (!out.colors.accent && HEX(gc.accent)) { out.colors.accent = HEX(gc.accent); inh.push('colors.accent'); }
+            if (inh.length) out.inherited = inh;
+          }
+        }
+      } catch (e) {}
+    }
     return out;
   }
   async function set(id, k, v) {
@@ -173,5 +198,5 @@
     let text = contrast(border, bg) >= 4.5 ? border : contrast(border, bg) >= 2.2 ? tune(border) : (c.find(h => contrast(h, bg) >= 4.5 && hsl(h)[1] >= 0.15) || tune(border));
     return { border, text };
   }
-  window.SIBrand = { SLOTS, get, set, setList, store, NEED_SQL, palette, optimal, colorsFor, contrast, HEX };
+  window.SIBrand = { SLOTS, get, set, setList, store, NEED_SQL, palette, optimal, colorsFor, contrast, HEX, ownMode: v => { OWN = !!v; } };
 })();

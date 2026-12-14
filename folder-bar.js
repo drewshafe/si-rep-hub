@@ -10,7 +10,11 @@
 //     acceptKinds: ['proposal','msa'],  // optional: other kinds this page can open via ?asset=
 //     defaultTitle: () => 'Email – Acme',
 //     shortLink: id => url              // optional; default = this page + ?asset=id
+//     groupOk: true                     // optional: saves may go to a group folder (default: MSA, MNDA, one-pager)
 //   });
+//
+// Groups (multi-brand merchants): when the active folder is a group or one of its brands, a row of
+// brand buttons switches between them. Tools that save per brand can't save to the group itself.
 //
 // ?asset=<id> in the page URL loads that save on start (works signed out too).
 (function () {
@@ -47,6 +51,18 @@
   body.pm .sifb-cur b { color:#ece6d6; }
   body.pm .sifb-dd { background:#15151c; border-color:#2e2b22; }
   body.pm .sifb-dd .it:hover, body.pm .sifb-dd .it.cur { background:#1f1b10; }
+  .sifb-fam { flex-basis:100%; display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:#6b7090; }
+  .sifb-fam .g { font-weight:700; color:#1d2240; margin-right:2px; }
+  .sifb-fam button { font:inherit; font-size:12px; font-weight:600; border:1px solid #d8dbe8; background:#fff; color:#1d2240; border-radius:20px; padding:2px 10px 2px 2px; display:inline-flex; align-items:center; gap:5px; cursor:pointer; max-width:180px; }
+  .sifb-fam button:hover { border-color:#b9bff0; }
+  .sifb-fam button.on { border-color:#4a5fc1; background:#eef0ff; }
+  .sifb-fam button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sifb-fam i { width:20px; height:20px; border-radius:6px; background:#eef0ff; flex:0 0 auto; font-style:normal; font-size:8.5px; font-weight:800; color:#4a5fc1; display:inline-flex; align-items:center; justify-content:center; overflow:hidden; }
+  .sifb-fam i img { width:100%; height:100%; object-fit:contain; background:#fff; }
+  .sifb-fam .hint { color:#b5541c; font-weight:600; }
+  body.pm .sifb-fam .g { color:#ece6d6; }
+  body.pm .sifb-fam button { background:#15151c; border-color:#2e2b22; color:#ece6d6; }
+  body.pm .sifb-fam button.on { background:#1f1b10; border-color:#b8902d; }
   body.view .sifb { display:none; }
   @media print { .sifb, .sifb-toast { display:none !important; } }`;
 
@@ -81,6 +97,21 @@
 
     let user = null;
     let cur = null;   // the save this tool is showing: { id, title, folder, updated_at }
+    let fam = null;   // the active folder's group and its brands ({ group, brands }), or null
+    const groupOk = o.groupOk != null ? !!o.groupOk : ['msa', 'mnda', 'onepager'].indexOf(o.kind) > -1;
+    const inFam = id => !!fam && (String(fam.group.id) === String(id) || fam.brands.some(b => String(b.id) === String(id)));
+    let famSeq = 0, famFor = null;   // famFor: the folder last looked up (once per folder, not per paint)
+    async function loadFam() {
+      const a = SIsb.getActiveFolder();
+      if (!user || !a || !SIsb.folderFamily) { famFor = null; if (fam) { fam = null; paint(); } return; }
+      if (inFam(a.id) || famFor === a.id) return;
+      famFor = a.id;
+      const seq = ++famSeq, f = await SIsb.folderFamily(a.id);
+      if (seq !== famSeq) return;
+      fam = f; paint();
+    }
+    const famLogo = f => f.logo_path ? '<i><img alt="" src="' + esc(f.logo_path) + '"></i>' : '<i>' + esc(initials(f.name)) + '</i>';
+    const onGroup = () => { const a = SIsb.getActiveFolder(); return !!(fam && a && String(fam.group.id) === String(a.id)); };
     const shortLink = id => o.shortLink ? o.shortLink(id) : (() => { const u = new URL(location.href); u.hash = ''; u.searchParams.set('asset', id); u.searchParams.delete('theme'); u.searchParams.delete('view'); return u.toString(); })();
     const setUrl = id => { try { const u = new URL(location.href); u.searchParams.set('asset', id); u.hash = ''; history.replaceState(null, '', u.toString()); } catch (e) {} };
 
@@ -90,18 +121,24 @@
       const curTxt = cur && a && cur.folder === a.id
         ? '<b>' + esc(cur.title || 'Untitled') + '</b> · saved ' + esc(ago(cur.updated_at))
         : (a ? 'Not saved to this folder yet' : '');
-      const can = !!(user && a);
+      const blocked = onGroup() && !groupOk;   // a per-brand tool with the group itself active
+      const can = !!(user && a) && !blocked;
       // ?folder=<id> pins this tab to one folder (sb.js); other tabs switching folders don't move it.
       const pin = SIsb.pinnedFolder && SIsb.pinnedFolder();
       bar.innerHTML =
         (a ? '<button type="button" class="sifb-m" data-a="folders" title="' + (pin ? 'This tab is pinned to ' + esc(a.name || 'this folder') + ' by its link. Other tabs switching folders won’t change it.' : 'Change merchant in Merchant Folders') + '">' + lg + '<span class="sifb-mn"><small>Merchant folder' + (pin ? ' · 📌 this tab' : '') + '</small><b>' + esc(a.name || (pin ? 'Loading…' : '')) + '</b></span></button>'
            : '<button type="button" class="sifb-m none" data-a="folders">📁 Pick a merchant folder</button>') +
-        '<span class="sifb-cur">' + (user ? curTxt : 'Sign in to save to merchant folders') + '</span>' +
+        '<span class="sifb-cur">' + (user ? (blocked ? esc(fam.group.name) + ' is a group: pick one of its brands below to save ' + esc(o.tool) + ' designs' : curTxt) : 'Sign in to save to merchant folders') + '</span>' +
         (user ? '' : '<button type="button" class="sifb-b" data-a="signin">Sign in</button>') +
         '<button type="button" class="sifb-b p" data-a="save"' + (can ? '' : ' disabled') + ' title="' + (cur && a && cur.folder === a.id ? 'Update “' + esc(cur.title) + '”' : 'Save to ' + esc(a ? a.name : 'the folder')) + '">Save</button>' +
         '<button type="button" class="sifb-b" data-a="saveas"' + (can ? '' : ' disabled') + '>Save as new</button>' +
         '<button type="button" class="sifb-b" data-a="load"' + (can ? '' : ' disabled') + '>Load ▾</button>' +
-        '<button type="button" class="sifb-b" data-a="link"' + (can ? '' : ' disabled') + ' title="Saves, then copies a short link">🔗 Short link</button>';
+        '<button type="button" class="sifb-b" data-a="link"' + (can ? '' : ' disabled') + ' title="Saves, then copies a short link">🔗 Short link</button>' +
+        (fam && a && inFam(a.id) ? '<div class="sifb-fam"><span class="g">🗂 ' + esc(fam.group.name) + '</span>' +
+          (groupOk ? '<button type="button" data-a="brand" data-id="' + esc(fam.group.id) + '" class="' + (onGroup() ? 'on' : '') + '" title="The group itself">' + famLogo(fam.group) + '<span>All brands</span></button>' : '') +
+          fam.brands.map(b => '<button type="button" data-a="brand" data-id="' + esc(b.id) + '" class="' + (String(b.id) === String(a.id) ? 'on' : '') + '" title="Switch to ' + esc(b.name) + '">' + famLogo(b) + '<span>' + esc(b.name) + '</span></button>').join('') +
+          (fam.brands.length ? '' : '<span class="hint">No brands in this group yet: add them in Merchant Folders.</span>') + '</div>' : '');
+      if (user) loadFam();
     }
 
     async function save(asNew) {
@@ -163,6 +200,11 @@
       const b = ev.target.closest('[data-a]'); if (!b) return;
       const act = b.dataset.a;
       if (act === 'folders') return goFolders();
+      if (act === 'brand') {
+        const id = b.dataset.id, f = fam && (String(fam.group.id) === id ? fam.group : fam.brands.find(x => String(x.id) === id));
+        if (f) SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path });
+        return;
+      }
       if (act === 'signin') {
         const email = prompt('Sign in to save to merchant folders.\nEnter your ShipInsure email — we’ll send a magic link:');
         if (!email) return;

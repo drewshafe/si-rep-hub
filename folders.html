@@ -218,6 +218,35 @@
   .field input { border:1px solid var(--line); border-radius:8px; padding:9px 11px; background:var(--page); color:var(--ink); }
   .mactions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
   .err { color:var(--danger); font-size:12.5px; min-height:16px; }
+  .field select { border:1px solid var(--line); border-radius:8px; padding:9px 11px; background:var(--page); color:var(--ink); font:inherit; }
+  /* Groups (multi-brand merchants) */
+  .fcard.is-group { box-shadow:5px 5px 0 -1px var(--card), 5px 5px 0 0 var(--line); }
+  .fcard.is-group.is-active { box-shadow:0 0 0 2px var(--accent-soft), 5px 5px 0 -1px var(--card), 5px 5px 0 0 var(--line); }
+  .gtag { display:inline-block; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#5a4bd1; background:#efedff; border-radius:20px; padding:1px 7px; margin-right:6px; vertical-align:1px; }
+  .gstrip { display:flex; gap:6px; flex-wrap:wrap; }
+  .gstrip .gb { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:20px; padding:2px 9px 2px 2px; font-size:11.5px; font-weight:600; background:var(--card); color:var(--ink); max-width:160px; cursor:pointer; }
+  .gstrip .gb:hover { border-color:#c9cdf0; }
+  .gstrip .gb .logo { width:20px; height:20px; border-radius:6px; font-size:9px; }
+  .gstrip .gb span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gstrip .gmore { font-size:11.5px; color:var(--muted); align-self:center; }
+  .crumb { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--muted); margin-bottom:3px; }
+  .crumb button { border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; padding:0; }
+  .crumb button:hover { text-decoration:underline; }
+  .crumb .gnav { border:1px solid var(--line); border-radius:6px; padding:0 7px; color:var(--ink); line-height:18px; }
+  .crumb .gnav:hover { text-decoration:none; border-color:#c9cdf0; }
+  .brl .brrow { cursor:pointer; }
+  .brl .brrow .logo { width:32px; height:32px; border-radius:8px; font-size:12px; }
+  .brl .brrow:hover .rn { color:var(--accent); }
+  .brl .bt { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .brl .bt span { font-size:10.5px; font-weight:700; border-radius:20px; padding:1px 7px; color:var(--muted); background:#f1f2f7; }
+  .brl .bt span.on { color:var(--ok); background:var(--ok-soft); }
+  .brl .bra { display:flex; gap:8px; flex-wrap:wrap; padding:12px 0 16px; }
+  .brl .brempty { font-size:12.5px; color:var(--muted); padding:6px 0 2px; }
+  .pick-list { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px; margin:8px 0 4px; }
+  .pick-list label { display:flex; align-items:center; gap:9px; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; }
+  .pick-list label:hover { background:var(--page); }
+  .pick-list .logo { width:26px; height:26px; border-radius:7px; font-size:10px; }
+  .pick-list .pm-sub { font-size:11px; color:var(--muted); font-weight:500; margin-left:auto; }
   .logo-pick { display:flex; align-items:center; gap:10px; }
 
   /* One-Pager editor, opened over the folder */
@@ -318,6 +347,7 @@
     <input class="search" id="search" placeholder="🔎 Search merchants…" autocomplete="off">
     <label class="chk"><input type="checkbox" id="showArchived"> Show archived</label>
     <select class="scope" id="scope" hidden title="Hub admins can see every rep’s folders"><option value="mine">👤 My folders</option><option value="all">👥 All reps</option></select>
+    <button class="btn" id="newGroupBtn" type="button" title="A parent company with several brands: the group links their folders">＋ New group</button>
     <button class="btn primary" id="newBtn" type="button">＋ New folder</button>
     <div class="acct" id="acct"></div>
   </div>
@@ -337,7 +367,7 @@
   <div id="detailView" hidden>
     <button class="back" id="backBtn" type="button">← All folders</button>
     <div class="dhead" id="dhead"></div>
-    <div class="kitrow" id="panelHold" hidden><div class="cview" id="calcView"></div><div class="cview" id="deckView"></div><details class="bkit" id="bkit"></details>
+    <div class="kitrow" id="panelHold" hidden><div class="cview" id="calcView"></div><div class="cview" id="deckView"></div><details class="bkit brands" id="brandsPanel"></details><details class="bkit" id="bkit"></details>
     <details class="bkit brief" id="brief"></details></div>
     <div id="editbar"></div>
     <div class="sections" id="sections"></div>
@@ -411,8 +441,16 @@
     roi: scenarios.filter(x => x.merchant_ref === id),
     ...Object.fromEntries(SECTIONS.filter(s => s.kind !== 'roi').map(s => [s.kind, assets.filter(a => a.merchant_ref === id && a.kind === s.kind)]))
   });
-  // Most recently worked-on first: latest of the folder, its saves and its scenarios.
+  // Groups (merchant-groups.sql): a group is a folder with kind 'group'; its brands point at it with group_ref.
+  const isGroup = f => !!f && f.kind === 'group';
+  const groupFor = f => f && f.group_ref ? folders.find(x => String(x.id) === String(f.group_ref) && isGroup(x)) || null : null;
+  const brandsOf = g => folders.filter(x => String(x.group_ref) === String(g.id) && !x.archived).sort((a, b) => a.name.localeCompare(b.name));
+  // Most recently worked-on first: latest of the folder, its saves and its scenarios (a group: and its brands').
   function lastTouched(f) {
+    if (isGroup(f)) return brandsOf(f).reduce((t, b) => Math.max(t, lastTouched(b)), lastTouchedOwn(f));
+    return lastTouchedOwn(f);
+  }
+  function lastTouchedOwn(f) {
     let t = Date.parse(f.updated_at) || 0;
     assets.forEach(a => { if (a.merchant_ref === f.id) t = Math.max(t, Date.parse(a.updated_at) || 0); });
     scenarios.forEach(c => { if (c.merchant_ref === f.id) t = Math.max(t, Date.parse(c.updated_at) || 0); });
@@ -423,15 +461,19 @@
   function renderList() {
     const q = $('search').value.trim().toLowerCase(), showArch = $('showArchived').checked;
     const active = SIsb.getActiveFolder();
-    const list = folders.filter(f => (showArch || !f.archived) && (!q || f.name.toLowerCase().includes(q) || (f.domain || '').toLowerCase().includes(q)))
+    const hit = f => f.name.toLowerCase().includes(q) || (f.domain || '').toLowerCase().includes(q);
+    // A brand in a group shows inside its group's card; searching lists matching brands on their own too.
+    const shownGroup = f => { const g = groupFor(f); return g && (showArch || !g.archived) ? g : null; };
+    const list = folders.filter(f => (showArch || !f.archived) && (q ? hit(f) || (isGroup(f) && brandsOf(f).some(hit)) : !shownGroup(f)))
       .sort((a, b) => lastTouched(b) - lastTouched(a));
     $('grid').innerHTML = list.length ? list.map(f => {
-      const it = itemsFor(f.id);
-      const chips = SECTIONS.map(s => it[s.kind].length ? '<span class="cnt">' + it[s.kind].length + ' ' + SHORT[s.kind] + '</span>' : '').join('');
-      return '<div class="fcard' + (active && active.id === f.id ? ' is-active' : '') + (f.archived ? ' is-archived' : '') + '" data-id="' + esc(f.id) + '">' +
+      const it = itemsFor(f.id), grp = isGroup(f), kids = grp ? brandsOf(f) : [], inG = !grp && groupFor(f);
+      const chips = (grp ? '<span class="cnt">' + kids.length + ' brand' + (kids.length === 1 ? '' : 's') + '</span>' : '') + SECTIONS.map(s => it[s.kind].length ? '<span class="cnt">' + it[s.kind].length + ' ' + SHORT[s.kind] + '</span>' : '').join('');
+      return '<div class="fcard' + (grp ? ' is-group' : '') + (active && active.id === f.id ? ' is-active' : '') + (f.archived ? ' is-archived' : '') + '" data-id="' + esc(f.id) + '">' +
         (active && active.id === f.id ? '<span class="badge">Active</span>' : f.archived ? '<span class="badge" style="color:var(--muted);background:#f1f2f7">Archived</span>' : '') +
-        '<div class="fhead">' + logoHtml(f) + '<div style="min-width:0"><div class="fname">' + esc(f.name) + '</div><div class="fsub">' + ownerTag(f) + esc(f.domain || 'Updated ' + ago(new Date(lastTouched(f)).toISOString())) + '</div></div></div>' +
-        '<div class="counts">' + (chips || '<span class="cnt none">No saves yet</span>') + '</div></div>';
+        '<div class="fhead">' + logoHtml(f) + '<div style="min-width:0"><div class="fname">' + esc(f.name) + '</div><div class="fsub">' + (grp ? '<span class="gtag">Group</span>' : inG ? '<span class="gtag" title="In the group ' + esc(inG.name) + '">' + esc(inG.name) + '</span>' : '') + ownerTag(f) + esc(f.domain || 'Updated ' + ago(new Date(lastTouched(f)).toISOString())) + '</div></div></div>' +
+        (grp && kids.length ? '<div class="gstrip">' + kids.slice(0, 6).map(b => '<span class="gb" data-open="' + esc(b.id) + '" title="Open ' + esc(b.name) + '">' + logoHtml(b) + '<span>' + esc(b.name) + '</span></span>').join('') + (kids.length > 6 ? '<span class="gmore">+' + (kids.length - 6) + ' more</span>' : '') + '</div>' : '') +
+        '<div class="counts">' + (chips || '<span class="cnt none">' + (grp ? 'No brands yet' : 'No saves yet') + '</span>') + '</div></div>';
     }).join('') : '<div class="empty" style="grid-column:1/-1"><b>' + (q ? 'No folders match “' + esc(q) + '”' : 'No merchant folders yet') + '</b>' + (q ? '' : 'Click ＋ New folder to create the first one.') + '</div>';
     // ROI scenarios saved before folders existed (no merchant_ref) — file them in one click.
     const uf = unfiled.filter(c => !q || (c.merchant || '').toLowerCase().includes(q) || (c.title || '').toLowerCase().includes(q));
@@ -447,8 +489,11 @@
     if (!f) { showList(); return; }
     const active = SIsb.getActiveFolder(), isActive = active && active.id === f.id;
     const site = f.domain ? (/^https?:/i.test(f.domain) ? f.domain : 'https://' + f.domain) : '';
+    const grp = isGroup(f), g = !grp && groupFor(f), sibs = g ? brandsOf(g) : [], si = sibs.findIndex(x => x.id === f.id);
+    const crumb = g ? '<div class="crumb"><button type="button" data-act="opengroup" title="Open the group">🗂 ' + esc(g.name) + '</button>▸' +
+      (sibs.length > 1 && si > -1 ? '<span>' + (si + 1) + ' of ' + sibs.length + ' brands</span><button class="gnav" type="button" data-act="prevbrand" title="Previous brand">‹</button><button class="gnav" type="button" data-act="nextbrand" title="Next brand">›</button>' : '<span>brand</span>') + '</div>' : '';
     $('dhead').innerHTML = logoHtml(f) +
-      '<div class="dtitle"><h2>' + esc(f.name) + '</h2>' + ownerTag(f) + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(f.domain) + ' ↗</a>' : '<span class="fsub">No store URL</span>') + '</div>' +
+      '<div class="dtitle">' + crumb + '<h2>' + esc(f.name) + '</h2>' + (grp ? '<span class="gtag">Group · ' + brandsOf(f).length + ' brand' + (brandsOf(f).length === 1 ? '' : 's') + '</span>' : '') + ownerTag(f) + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(f.domain) + ' ↗</a>' : '<span class="fsub">No store URL</span>') + '</div>' +
       (isActive ? '<button class="btn" type="button" disabled>✓ Active merchant</button>' : '<button class="btn primary" type="button" data-act="activate">Set as active merchant</button>') +
       '<button class="btn" type="button" data-act="edit">✎ Edit details</button>' +
       '<button class="btn' + (editing ? ' primary' : '') + '" type="button" data-act="customize">' + (editing ? '✓ Done customizing' : '🎨 Customize') + '</button>' +
@@ -464,7 +509,8 @@
     const ae = document.activeElement, keepFocus = PANELS.some(p => $(p.el) && $(p.el).contains(ae)) && ae, sel = keepFocus && 'selectionStart' in ae ? [ae.selectionStart, ae.selectionEnd] : null;
     PANELS.forEach(p => { const el = $(p.el); if (el) $('panelHold').appendChild(el); });
     $('panelHold').appendChild($('calcView')); $('panelHold').appendChild($('deckView'));
-    $('sections').innerHTML = cur.blocks.map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
+    renderBrands(f);
+    $('sections').innerHTML = cur.blocks.filter(b => b.id !== 'brands' || grp).map(b => { if (b.type === 'heading') { under = colSet.has(b.id); return blockHtml(b, it); } return under ? '' : blockHtml(b, it); }).join('');
     PANELS.forEach(p => { const slot = $('sections').querySelector('[data-panel="' + p.id + '"]'), el = $(p.el); if (slot && el) { slot.appendChild(el); el.open = true; } });
     { const vs = $('sections').querySelector('.vslot'); if (vs) vs.appendChild($('calcView')); renderViewer(); }
     { const ds = $('sections').querySelector('.dvslot'); if (ds) ds.appendChild($('deckView')); renderDeckView(); }
@@ -614,7 +660,8 @@
   const groupOf = b => b && b.type === 'group' && GROUPS.find(g => g.id === b.id);
   // Panel blocks: the Brand kit and Brief, placed, sized, renamed and recolored like any card.
   // Their content is the same live panel (moved into the block after each render).
-  const PANELS = [{ id: 'kit', label: 'Brand kit', emoji: '🎨', el: 'bkit' }, { id: 'brief', label: 'Brief', emoji: '📋', el: 'brief' }];
+  // 🏷 Brands shows on group folders only (a group's brands, what's built for each).
+  const PANELS = [{ id: 'brands', label: 'Brands', emoji: '🏷', el: 'brandsPanel' }, { id: 'kit', label: 'Brand kit', emoji: '🎨', el: 'bkit' }, { id: 'brief', label: 'Brief', emoji: '📋', el: 'brief' }];
   const panelOf = b => b && b.type === 'panel' && PANELS.find(p => p.id === b.id);
   // 🖥 Calc Viewer: the ticked ROI calcs as the merchant sees them, placed right after ROI Scenarios.
   // 🗂 Deck Viewer: the folder's decks (made in Custom Deck, uploaded or linked), placed right after Custom Decks.
@@ -1180,7 +1227,7 @@
   }
 
   // ── events ──
-  $('grid').addEventListener('click', e => { const c = e.target.closest('.fcard'); if (c) showFolder(c.dataset.id); });
+  $('grid').addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) { showFolder(o.dataset.open); return; } const c = e.target.closest('.fcard'); if (c) showFolder(c.dataset.id); });
   $('backBtn').addEventListener('click', showList);
   $('search').addEventListener('input', renderList);
   $('showArchived').addEventListener('change', renderList);
@@ -1191,11 +1238,17 @@
     openId ? renderDetail() : renderList();
   });
   $('newBtn').addEventListener('click', () => folderForm(null));
+  $('newGroupBtn').addEventListener('click', () => folderForm(null, { kind: 'group' }));
   $('dhead').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const f = folders.find(x => x.id === openId); if (!f) return;
     if (b.dataset.act === 'activate') { activate(f); renderDetail(); toast(f.name + ' is now the active merchant'); }
     if (b.dataset.act === 'edit') folderForm(f);
+    if (b.dataset.act === 'opengroup') { const g = groupFor(f); if (g) showFolder(g.id); }
+    if (b.dataset.act === 'prevbrand' || b.dataset.act === 'nextbrand') {
+      const g = groupFor(f), sibs = g ? brandsOf(g) : [], i = sibs.findIndex(x => x.id === f.id);
+      if (sibs.length > 1 && i > -1) showFolder(sibs[(i + (b.dataset.act === 'nextbrand' ? 1 : sibs.length - 1)) % sibs.length].id);
+    }
     if (b.dataset.act === 'customize') { editing = !editing; styling = null; if (editing) lstatus = [layoutCol ? '' : 'Saving in this browser only until folder-layouts.sql is run in Supabase.', !layoutCol]; renderDetail(); }
     if (b.dataset.act === 'archive') {
       if (!f.archived && !confirm('Archive “' + f.name + '”? Its saves are kept; you can restore it from “Show archived”.')) return;
@@ -1722,7 +1775,7 @@
     el.open = el.closest('.pslot') ? true : open;
     const n = SIBrand.SLOTS.filter(s => k[s.k]).length;
     el.innerHTML = '<summary>🎨 Brand kit <span class="n">' + n + ' of ' + SIBrand.SLOTS.length + '</span></summary>' +
-      '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.') + '</div>' +
+      '<div class="bk-note">' + (k.needsSql ? esc(SIBrand.NEED_SQL) + '. Only the main logo saves until then.' : k.failed ? 'Couldn’t load the brand kit (sign in?).' : 'This merchant’s images, saved once and reused in every tool: lightboxes, one-pagers, emails and demos.' + (groupFor(f) ? ' Until this brand has its own, tools use ' + esc(groupFor(f).name) + '’s logos and colors.' : isGroup(f) ? ' Brands in this group without their own logos or colors use these.' : '')) + '</div>' +
       (editing ? '<div class="bk-ord">↔ Drag the tiles (or use ◀ ▶) to set their order. It saves with this layout. <span class="bk-cols">Tiles per row ' + [2, 3, 4, 5, 6].map(n => '<button type="button" data-bka="cols" data-n="' + n + '" class="' + (kitCols() === n ? 'on' : '') + '">' + n + '</button>').join('') + '</span><button class="btn small ghost" type="button" data-bka="ordreset">↺ Default order</button></div>' : '') +
       '<div class="bk-grid' + (editing ? ' arranging' : '') + '" style="grid-template-columns:repeat(auto-fill, minmax(max(130px, calc((100% - ' + (kitCols() - 1) * 12 + 'px) / ' + kitCols() + ')), 1fr))">' + kitOrder().flatMap(key => kitTiles(key, k).map((h, i) => ({ key, h: !i && !(kitBlock() || {}).order && (key === 'lifestyle' || key === 'product') ? h.replace('class="bk-t', 'class="bk-t bk-rowstart') : h }))).map(({ key, h }) => {
         const at = h.indexOf('>') + 1;
@@ -2233,18 +2286,25 @@
   window.addEventListener('beforeunload', () => { briefFlush(); });
 
   // ── create / edit folder ──
-  function folderForm(f) {
+  // o.kind 'group' = a new group; o.group = a group id the new brand joins.
+  function folderForm(f, o) {
+    o = o || {};
+    const asGroup = f ? isGroup(f) : o.kind === 'group', preG = o.group ? folders.find(x => x.id === o.group) : null;
+    // Groups a brand can join: the groups on this list (the rep's own, or everyone's for an admin on 👥 All reps).
+    const groups = asGroup ? [] : folders.filter(x => isGroup(x) && (!x.archived || (f && String(f.group_ref) === String(x.id))) && (!f || x.rep_id === f.rep_id || isAdmin)).sort((a, b) => a.name.localeCompare(b.name));
+    const curG = f ? String(f.group_ref || '') : preG ? String(preG.id) : '';
     const dim = document.createElement('div');
     dim.className = 'back-dim';
-    dim.innerHTML = '<form class="modal" novalidate><h3>' + (f ? 'Edit folder' : 'New merchant folder') + '</h3>' +
-      '<p>' + (f ? 'Renaming keeps every save in this folder.' : 'One folder per merchant. Every tool saves into the active merchant’s folder.') + '</p>' +
-      '<div class="field"><label>Merchant name</label><input id="fName" value="' + esc(f ? f.name : '') + '" placeholder="e.g. Original Grain" required></div>' +
+    dim.innerHTML = '<form class="modal" novalidate><h3>' + (f ? (asGroup ? 'Edit group' : 'Edit folder') : asGroup ? 'New group' : preG ? 'New brand in ' + esc(preG.name) : 'New merchant folder') + '</h3>' +
+      '<p>' + (asGroup ? 'A group is the parent company of several brands. Each brand keeps its own folder; the group holds what they share (logo, contracts, contacts).' : f ? 'Renaming keeps every save in this folder.' : 'One folder per merchant. Every tool saves into the active merchant’s folder.') + '</p>' +
+      '<div class="field"><label>' + (asGroup ? 'Group name (the parent company)' : 'Merchant name') + '</label><input id="fName" value="' + esc(f ? f.name : '') + '" placeholder="' + (asGroup ? 'e.g. Acme Brands' : 'e.g. Original Grain') + '" required></div>' +
+      (groups.length ? '<div class="field"><label>Group</label><select id="fGroup"><option value="">None (a standalone brand)</option>' + groups.map(x => '<option value="' + esc(x.id) + '"' + (String(x.id) === curG ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' : '') +
       '<div class="field"><label>Store URL (optional)</label><input id="fDomain" value="' + esc(f ? f.domain || '' : '') + '" placeholder="originalgrain.com"></div>' +
       '<div class="field"><label>Logo (optional)</label><div class="logo-pick"><div id="fLogoPrev">' + (f ? logoHtml(f) : logoHtml({ name: '?' })) + '</div>' +
       '<button class="btn small" type="button" id="fLogoBtn">Upload logo</button>' + (f && f.logo_path ? '<button class="btn small ghost" type="button" id="fLogoClear">Remove</button>' : '') +
       '<input type="file" id="fLogo" accept="image/*" hidden></div></div>' +
       '<div class="err" id="fErr"></div>' +
-      '<div class="mactions"><button class="btn" type="button" id="fCancel">Cancel</button><button class="btn primary" type="submit" id="fSave">' + (f ? 'Save' : 'Create folder') + '</button></div></form>';
+      '<div class="mactions"><button class="btn" type="button" id="fCancel">Cancel</button><button class="btn primary" type="submit" id="fSave">' + (f ? 'Save' : asGroup ? 'Create group' : 'Create folder') + '</button></div></form>';
     document.body.appendChild(dim);
     let logoData, logoCleared = false;   // undefined = unchanged
     const close = () => dim.remove();
@@ -2268,7 +2328,8 @@
       e.preventDefault();
       const name = dim.querySelector('#fName').value.trim(), domain = dim.querySelector('#fDomain').value.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
       const err = dim.querySelector('#fErr');
-      if (!name) { err.textContent = 'Enter the merchant’s name.'; return; }
+      if (!name) { err.textContent = asGroup ? 'Enter the group’s name.' : 'Enter the merchant’s name.'; return; }
+      const gSel = dim.querySelector('#fGroup'), gVal = gSel ? gSel.value : curG;
       const save = dim.querySelector('#fSave'); save.disabled = true; err.textContent = '';
       try {
         let logoUrl;
@@ -2277,21 +2338,79 @@
         let saved;
         if (f) {
           if (name.toLowerCase() !== f.name.toLowerCase() && folders.some(x => x.id !== f.id && x.rep_id === f.rep_id && x.name.toLowerCase() === name.toLowerCase())) throw new Error('Another folder already uses that name.');
-          saved = await SIsb.updateFolder(f.id, { name: name, domain: domain || null, logoUrl: logoUrl });
+          const patch = { name: name, domain: domain || null, logoUrl: logoUrl };
+          if (gSel && gVal !== String(f.group_ref || '')) patch.group_ref = gVal || null;
+          saved = await SIsb.updateFolder(f.id, patch);
           Object.assign(f, saved);
           if (kits[f.id]) kits[f.id].main = f.logo_path || '';
           const act = SIsb.getActiveFolder(); if (act && act.id === f.id) { SIsb.setActiveFolder({ id: f.id, name: f.name, logo_path: f.logo_path }); hub({ type: 'active' }); }
           close(); renderDetail(); toast('Folder updated');
         } else {
-          saved = await SIsb.createFolder({ name: name, domain: domain || null, logoUrl: logoUrl || null });
+          saved = await SIsb.createFolder({ name: name, domain: domain || null, logoUrl: logoUrl || null, kind: asGroup ? 'group' : undefined, group_ref: gVal || undefined });
+          // An existing folder with that name was returned: put it in the chosen group.
+          if (saved.existed && !asGroup && gVal && String(saved.group_ref || '') !== gVal) Object.assign(saved, await SIsb.updateFolder(saved.id, { group_ref: gVal }));
           const i = folders.findIndex(x => x.id === saved.id);
           if (i >= 0) folders[i] = Object.assign(folders[i], saved); else folders.push(saved);
-          activate(saved);
-          close(); showFolder(saved.id); toast(saved.existed ? 'That folder already existed — opened it' : 'Folder created and set as active');
+          if (!isGroup(saved)) activate(saved);
+          close(); showFolder(saved.id);
+          toast(saved.existed ? 'That folder already existed — opened it' : isGroup(saved) ? 'Group created: add its brands' : gVal ? 'Brand created in ' + ((folders.find(x => String(x.id) === gVal) || {}).name || 'the group') + ' and set as active' : 'Folder created and set as active');
         }
       } catch (x) { err.textContent = x.message || String(x); save.disabled = false; }
     };
     setTimeout(() => dim.querySelector('#fName').focus(), 30);
+  }
+
+  // ── 🏷 Brands (group folders): a row per brand, what's built for it, and add / remove ──
+  const BR_TOOLS = [['roi', 'ROI'], ['checkout', 'Checkout'], ['email', 'Emails'], ['claim', 'Claim'], ['deck', 'Deck']];
+  function renderBrands(f) {
+    const el = $('brandsPanel'); if (!el) return;
+    if (!isGroup(f)) { el.innerHTML = ''; return; }
+    const kids = brandsOf(f);
+    el.open = true;
+    el.innerHTML = '<summary>🏷 Brands <span class="n">' + kids.length + '</span></summary><div class="brl">' +
+      (kids.length ? kids.map(b => { const it = itemsFor(b.id);
+        return '<div class="row brrow" data-brand="' + esc(b.id) + '">' + logoHtml(b) + '<div class="rt"><div class="rn">' + esc(b.name) + '</div><div class="rm">' + esc(b.domain || 'No store URL') + ' · updated ' + esc(ago(new Date(lastTouched(b)).toISOString())) + '</div></div>' +
+          '<div class="bt">' + BR_TOOLS.map(([k, l]) => '<span class="' + ((it[k] || []).length ? 'on' : '') + '" title="' + ((it[k] || []).length ? (it[k] || []).length + ' saved' : 'Not built yet') + '">' + ((it[k] || []).length ? '✓ ' : '') + l + '</span>').join('') + '</div>' +
+          '<button class="btn small ghost" type="button" data-br="remove" title="Remove ' + esc(b.name) + ' from this group (its folder and saves stay)">✕</button></div>'; }).join('')
+        : '<div class="brempty">No brands yet. Add the brand folders you already have, or create a new brand. Each brand keeps its own folder, calcs and designs.</div>') +
+      '<div class="bra"><button class="btn small primary" type="button" data-br="add">＋ Add existing brands</button><button class="btn small" type="button" data-br="new">＋ New brand</button></div></div>';
+  }
+  $('brandsPanel').addEventListener('click', async e => {
+    const g = folders.find(x => x.id === openId); if (!g || !isGroup(g)) return;
+    const b = e.target.closest('[data-br]'), row = e.target.closest('[data-brand]');
+    if (b && b.dataset.br === 'new') { folderForm(null, { group: g.id }); return; }
+    if (b && b.dataset.br === 'add') { addBrandsTo(g); return; }
+    if (b && b.dataset.br === 'remove' && row) {
+      const f = folders.find(x => x.id === row.dataset.brand); if (!f) return;
+      if (!confirm('Remove ' + f.name + ' from ' + g.name + '? Its folder and saves stay; it becomes a standalone brand.')) return;
+      try { Object.assign(f, await SIsb.updateFolder(f.id, { group_ref: null })); renderDetail(); toast(f.name + ' removed from ' + g.name); } catch (x) { toast(x.message || String(x)); }
+      return;
+    }
+    if (row && !e.target.closest('button')) showFolder(row.dataset.brand);
+  });
+  // Pick standalone brand folders (same owner) to put in the group.
+  function addBrandsTo(g) {
+    const can = folders.filter(x => !isGroup(x) && !x.group_ref && !x.archived && (x.rep_id === g.rep_id || isAdmin)).sort((a, b) => a.name.localeCompare(b.name));
+    const dim = document.createElement('div'); dim.className = 'back-dim';
+    dim.innerHTML = '<div class="modal"><h3>Add brands to ' + esc(g.name) + '</h3><p>Each brand keeps its own folder, saves and Brand kit. Brands without a logo or colors use the group’s.</p>' +
+      (can.length ? '<input class="search" id="abQ" placeholder="🔎 Filter folders…" style="width:100%"><div class="pick-list" id="abList">' + can.map(x => '<label data-n="' + esc(x.name.toLowerCase()) + '"><input type="checkbox" value="' + esc(x.id) + '">' + logoHtml(x) + esc(x.name) + '<span class="pm-sub">' + esc(x.domain || '') + '</span></label>').join('') + '</div>'
+        : '<p>No standalone brand folders to add. Use ＋ New brand to create one in this group.</p>') +
+      '<div class="err" id="abErr"></div><div class="mactions"><button class="btn" type="button" id="abCancel">Cancel</button>' + (can.length ? '<button class="btn primary" type="button" id="abOk">Add to group</button>' : '') + '</div></div>';
+    document.body.appendChild(dim);
+    const close = () => dim.remove();
+    dim.addEventListener('mousedown', e => { if (e.target === dim) close(); });
+    dim.querySelector('#abCancel').onclick = close;
+    const q = dim.querySelector('#abQ'); if (q) { q.oninput = () => { const v = q.value.trim().toLowerCase(); dim.querySelectorAll('#abList label').forEach(l => { l.hidden = !!v && !l.dataset.n.includes(v); }); }; setTimeout(() => q.focus(), 30); }
+    const ok = dim.querySelector('#abOk'); if (!ok) return;
+    ok.onclick = async () => {
+      const ids = [...dim.querySelectorAll('#abList input:checked')].map(i => i.value);
+      if (!ids.length) { dim.querySelector('#abErr').textContent = 'Tick the brands to add.'; return; }
+      ok.disabled = true;
+      try {
+        for (const id of ids) { const f = folders.find(x => x.id === id); Object.assign(f, await SIsb.updateFolder(id, { group_ref: g.id })); }
+        close(); renderDetail(); toast(ids.length + ' brand' + (ids.length === 1 ? '' : 's') + ' added to ' + g.name);
+      } catch (x) { dim.querySelector('#abErr').textContent = x.message || String(x); ok.disabled = false; renderDetail(); }
+    };
   }
 
   // ── auth ──
@@ -2309,7 +2428,8 @@
     try { user = await SIsb.currentUser(); } catch (e) { user = null; }
     $('acct').innerHTML = user ? esc(user.email) + ' · <button class="btn small ghost" type="button" id="soBtn">Sign out</button>' : '';
     if (user) $('soBtn').onclick = async () => { await SIsb.signOut(); location.reload(); };
-    $('newBtn').hidden = !user;
+    $('newBtn').hidden = !user; $('newGroupBtn').hidden = !user;
+    if (window.SIBrand && SIBrand.ownMode) SIBrand.ownMode(true);   // the Brand kit panel edits each brand's own kit
     if (!user) { $('signin').hidden = false; opReady(); return; }
     await loadLayoutSettings();
     $('scope').hidden = !isAdmin; $('scope').value = showAll() ? 'all' : 'mine';
