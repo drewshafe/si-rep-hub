@@ -538,6 +538,7 @@
       const acts = (DOC_KINDS[s.kind] ? '<button class="btn small" type="button" data-act="upload" title="' + (MOCKUP_KINDS[s.kind] ? 'Upload an existing mockup (PDF or image)' : 'Upload an existing PDF or Word file') + '">⬆ Upload</button><button class="btn small" type="button" data-act="addlink" title="' + (MOCKUP_KINDS[s.kind] ? 'File a link to an existing mockup (e.g. Figma)' : 'File a link to an existing doc (e.g. Google Doc)') + '">🔗 Add link</button>' : '') +
         (s.kind === 'onepager' ? '<button class="btn small primary" type="button" data-act="fathom" title="Paste a Fathom call, share or call-folder link: the One-Pager drafts a meeting recap from the call and saves it here">🎙 From Fathom call</button>' +
           '<button class="btn small primary" type="button" data-act="opnew" title="Build a one-pager for this merchant from its deal data">+ New one-pager</button>' : '') +
+        (s.kind === 'roi' && fam.length ? '<button class="btn small primary" type="button" data-act="pfopen" title="All brands in one calculator: totals, include toggles, group pricing; one merchant link with an All brands tab and a tab per brand">📊 Portfolio calculator</button>' : '') +
         (s.kind === 'roi' ? '<button class="btn small primary" type="button" data-act="calcnew" title="A blank calculator for the call, branded with this folder’s look (or its Brand kit logo and colors) and saved here. The link is copied.">+ New calculator</button>' : '') +
         (s.kind === 'deck' ? '<button class="btn small primary" type="button" data-act="deckvw" title="' + (rows.length ? 'Show this merchant’s deck in the Deck Viewer (✎ Edit there opens it in Custom Deck)' : 'Make this merchant’s deck in Custom Deck, filled from the Brand kit') + '">▶ View/Edit Deck</button>' +
           '<button class="btn small" type="button" data-act="upload" title="Upload a custom deck: PDF (previews here), PowerPoint or Keynote, up to 25 MB">⬆ Upload Deck</button>' +
@@ -641,12 +642,13 @@
   function rowHtml(s, r) {
     if (s.kind === 'roi') {
       const pos = picks.indexOf(r.id);
+      const pf = r.kind === 'portfolio';   // the group's Portfolio calculator ("All brands" tab)
       return '<div class="row" data-kind="roi" data-id="' + esc(r.id) + '"><input type="checkbox" class="pick" data-act="pick" title="Include in the merchant options link"' + (pos >= 0 ? ' checked' : '') + '>' +
-        '<span class="ord' + (pos >= 0 ? ' on' : '') + '">' + (pos >= 0 ? pos + 1 : '') + '</span><div class="rt"><div class="rn">' + esc(r.title || r.merchant || 'Scenario') + '</div>' +
+        '<span class="ord' + (pos >= 0 ? ' on' : '') + '">' + (pos >= 0 ? pos + 1 : '') + '</span><div class="rt"><div class="rn">' + (pf ? '📊 ' : '') + esc(r.title || r.merchant || 'Scenario') + (pf ? ' <span class="gtag">Portfolio</span>' : '') + '</div>' +
         '<div class="rm">' + (r.updated_by === 'merchant' ? 'Merchant edited · ' : '') + esc(ago(r.updated_at)) + (shortOf([r.id]) ? ' · <a class="slnk" href="' + esc(CALC + shortOf([r.id]).slug) + '" target="_blank" rel="noopener" title="Short merchant link">🔗 /' + esc(shortOf([r.id]).slug) + '</a>' : '') + '</div></div>' +
         '<button class="btn small ghost" type="button" data-act="rename" title="Rename — also the tab label on a multi-option link">✎</button>' +
         '<button class="btn small" type="button" data-act="short" title="Copy a short merchant link (…/si-roi-calculator/name-code). The merchant can save changes from it.">🔗 Short</button>' +
-        '<button class="btn small primary" type="button" data-act="load">Load</button><button class="btn small" type="button" data-act="view" title="Open the branded proposal">↗</button></div>';
+        '<button class="btn small primary" type="button" data-act="load"' + (pf ? ' title="Open the Portfolio calculator">Open' : '>Load') + '</button><button class="btn small" type="button" data-act="view" title="' + (pf ? 'See it as the merchant will' : 'Open the branded proposal') + '">↗</button></div>';
     }
     // Uploaded / linked docs have no form state to load — they just open.
     if (r.source === 'upload' || r.source === 'link') {
@@ -1352,6 +1354,7 @@
     if (b.dataset.act === 'opnew') return openOnePager({});
     if (b.dataset.act === 'roisave') return saveRoiLink(b);
     if (b.dataset.act === 'calcnew') return newCalcClick(b);
+    if (b.dataset.act === 'pfopen') { window.open(CALC + 'portfolio.html?group=' + encodeURIComponent(openId), '_blank'); return; }
     const row = b.closest('.row'), kind = row.dataset.kind, id = row.dataset.id;
     if (b.dataset.act === 'pick') {
       const i = picks.indexOf(id);
@@ -1380,7 +1383,8 @@
     if (b.dataset.act === 'view') { window.open(CALC + 'proposal.html?id=' + encodeURIComponent(id), '_blank', 'noopener'); return; }
     if (b.dataset.act === 'load') {
       // Loading from a folder makes it the active merchant, then the Hub opens the right tab.
-      const sc = kind === 'roi' && scenarios.find(x => x.id === id), cf = (sc && folders.find(x => x.id === sc.merchant_ref)) || f;   // a brand's calc (on its group's page): that brand
+      const sc = kind === 'roi' && scenarios.find(x => x.id === id), cf = (sc && folders.find(x => x.id === sc.merchant_ref)) || f;
+      if (sc && sc.kind === 'portfolio') { window.open(CALC + 'portfolio.html?edit=' + encodeURIComponent(id), '_blank'); return; }   // a brand's calc (on its group's page): that brand
       if (cf) SIsb.setActiveFolder({ id: cf.id, name: cf.name, logo_path: cf.logo_path });
       if (kind === 'roi') hub({ type: 'openScenario', id: id });
       else if (kind === 'onepager') { openOnePager({ asset: id }); return; }   // edits here, over the folder
@@ -1443,7 +1447,8 @@
   }
   async function combineCalcs() {
     const f = folders.find(x => x.id === openId); if (!f) return;
-    const ids = picks.slice(); if (ids.length < 2) return toast('Tick 2 or more calculators to combine');
+    const ids = picks.filter(id => (scenarios.find(x => x.id === id) || {}).kind !== 'portfolio');   // a portfolio already totals its brands
+    if (ids.length < 2) return toast('Tick 2 or more calculators to combine (a portfolio can’t be combined)');
     let list;
     try {
       list = await Promise.all(ids.map(async id => {
