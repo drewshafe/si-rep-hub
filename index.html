@@ -1067,7 +1067,7 @@
                 nodes.forEach(n => body.appendChild(n));
                 h.addEventListener('click', () => { const c = sec.classList.toggle('collapsed'); const cr = h.querySelector('.ri-sec-caret'); if (cr) cr.textContent = c ? '▸' : '▾'; });
             };
-            // Save / Load Options — the top block (merchant name + save/saved + cloud folders)
+            // Save / Load Options — the top block (merchant name + cloud save + merchant folders)
             const saveCol = p.querySelector(':scope > .ri-col');
             if (saveCol) makeSec('Save / Load Options', [saveCol], true);
             const cov = p.querySelector('.ri-pane[data-pane="coverage"]');
@@ -1113,12 +1113,8 @@
                 <div class="ri-col" style="margin-bottom:4px;">
                     <input class="ri-field" id="ri-merchant" placeholder="Merchant Name...">
                     <div class="ri-btn-row">
-                        <button class="ri-btn" id="ri-save">💾 Save</button>
-                        <button class="ri-btn" id="ri-saved">📂 Saved <span id="ri-saved-count">0</span></button>
-                    </div>
-                    <div class="ri-saved-list" id="ri-saved-list"></div>
-                    <div class="ri-btn-row" style="margin-top:5px;">
-                        <button class="ri-btn" id="ri-merchant-folders" style="flex:1;" title="Cloud scenarios + every tool's saves now live in Merchant Folders">📁 Merchant Folders</button>
+                        <button class="ri-btn" id="ri-cloud-save" title="Save this scenario to the merchant's cloud folder and copy the merchant link">☁ Cloud Save</button>
+                        <button class="ri-btn" id="ri-merchant-folders" title="Open Merchant Folders — every cloud scenario + tool save">📁 View Merchant Folders</button>
                     </div>
                 </div>
                 <!-- Calc Type (Core vs Competitor) — its own row above the sub-tabs. -->
@@ -1279,14 +1275,19 @@
             });
             p.querySelector('#ri-currency').addEventListener('change', e => sendApply({ currency: e.target.value }));
             p.querySelector('#ri-merchant').addEventListener('input', e => sendApply({ merchantName: e.target.value }));
-            p.querySelector('#ri-save').addEventListener('click', () => sendApply({ command: 'save' }));
-            // Saved: rep-only. Toggle an in-sidebar, scrollable dropdown of saved merchant
-            // configs (multi-select + delete); clicking one loads it into the calc.
-            p.querySelector('#ri-saved').addEventListener('click', () => {
-                const list = p.querySelector('#ri-saved-list');
-                const open = !list.classList.contains('show');
-                list.classList.toggle('show', open);
-                if (open) renderSavedList(repState.savedConfigs || []);
+            // ☁ Cloud Save: run the calc's own cloud save (same-origin iframe), mirror its status here.
+            p.querySelector('#ri-cloud-save').addEventListener('click', async () => {
+                const btn = p.querySelector('#ri-cloud-save');
+                const w = frames.roi && frames.roi.contentWindow;
+                if (!w || typeof w.siCloudSave !== 'function') { alert('Calculator still loading — try again in a second.'); return; }
+                const m = p.querySelector('#ri-merchant');
+                if (m && m.value.trim()) sendApply({ merchantName: m.value });
+                btn.textContent = '☁ …';
+                try { await w.siCloudSave(); } catch (e) {}
+                const cb = w.document.getElementById('cloudSaveBtn');
+                const t = cb ? cb.textContent : '';
+                btn.textContent = /Saved/.test(t) ? '✓ Saved + link copied' : '☁ Cloud Save';
+                if (btn.textContent !== '☁ Cloud Save') setTimeout(() => { btn.textContent = '☁ Cloud Save'; }, 2600);
             });
             // Cloud scenarios (and every other tool's saves) live in the Merchant Folders tab.
             p.querySelector('#ri-merchant-folders').addEventListener('click', () => activate('folders'));
