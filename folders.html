@@ -565,6 +565,7 @@
     email: { label: '🎨 Customize from Brand kit', title: 'Opens Email Automation with this merchant’s name, Brand kit logo and colors' },
     claim: { label: '🎨 Customize from Brand kit', title: 'Opens the Claim Wizard with this merchant’s name, Brand kit logo, colors and banner' },
     lightbox: { label: '🎨 Customize from Brand kit', title: 'Opens a new Info lightbox in Checkout Experience with this merchant’s Brand kit lock, banner and colors' },
+    demo: { label: '🎬 Demo Room Decks', title: 'Cart and Checkout, desktop and phone: four slide-style demos for this merchant’s Demo Room, with the Brand kit photo and logo, each with its own link' },
     faq: { label: '🎨 Customize FAQ + policies', title: 'Opens the FAQ tool for this merchant: reads its FAQ, shipping and returns pages from the store URL, with the Brand kit logo and colors' }
   };
   // ── Related links: known links get a set label + logo (the demo-booked-recon layout) ──
@@ -664,10 +665,11 @@
     }
     return '<div class="row" data-kind="' + s.kind + '" data-id="' + esc(r.id) + '"><div class="rt"><div class="rn">' + esc(r.title || 'Untitled') + '</div>' +
       '<div class="rm">' + esc(who(r.updated_by_email || r.rep_email)) + ' · ' + esc(ago(r.updated_at)) + '</div></div>' +
-      (DEV_KINDS[s.kind] ? devSeg(r) : '') +
+      (DEV_KINDS[s.kind] && !/\/\/ Demo Room Deck$/.test(r.title || '') ? devSeg(r) : '') +   // a Demo Room Deck is one or the other: its title says which
       (s.kind === 'deck' ? '<button class="btn small ghost" type="button" data-act="dview" title="Show in the Deck Viewer">👁</button>' : '') +
       '<button class="btn small ghost" type="button" data-act="rename" title="Rename">✎</button>' +
       (COPY_KINDS[s.kind] && siblingsOf(openId).length ? '<button class="btn small ghost" type="button" data-act="copybrands" title="Copy to this group’s other brands: same design, each brand’s logo, colors and name">⧉</button>' : '') +
+      (s.kind === 'demo' ? '<button class="btn small ghost" type="button" data-act="demolink" title="Copy the merchant link">🔗</button>' : '') +
       '<button class="btn small primary" type="button" data-act="load">Load</button>' +
       (r.doc_url ? '<a class="btn small" href="' + esc(r.doc_url) + '" target="_blank" rel="noopener" title="Open the Google Doc">Doc ↗</a>' : '') +
       '<button class="btn small ghost" type="button" data-act="del" title="Delete this save">✕</button></div>';
@@ -1373,6 +1375,7 @@
     if (b.dataset.act === 'copybrands') return copyToBrands(kind, id);
     if (b.dataset.act === 'dev') return setDevice(row, b.dataset.v);
     const f = folders.find(x => x.id === openId);
+    if (b.dataset.act === 'demolink') return copyText('https://drewshafe.github.io/si-widget-designer/demo.html?view=1&asset=' + encodeURIComponent(id), 'Demo link copied');
     if (b.dataset.act === 'dview') { dTab = id; renderDeckView(); return showDeckView(); }
     if (b.dataset.act === 'opendoc') {
       const a = assets.find(x => x.id === id); if (!a) return;

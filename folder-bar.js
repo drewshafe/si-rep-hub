@@ -230,7 +230,9 @@
     const ready = SIsb.currentUser().then(u => { user = u; paint(); }, () => {});
     const want = new URLSearchParams(location.search).get('asset');
     if (want) ready.then(() => loadId(want, true));
-    return { save: save, load: loadId, current: () => cur, refresh: paint };
+    // fresh(): what's showing is no longer that save (the tool switched to something else), so Save makes a new one.
+    const fresh = () => { if (!cur) return; cur = null; try { const u = new URL(location.href); u.searchParams.delete('asset'); history.replaceState(null, '', u.toString()); } catch (e) {} paint(); };
+    return { save: save, load: loadId, current: () => cur, refresh: paint, fresh: fresh };
   }
 
   // asyncData: getData may return a Promise (tools check this before relying on it).
