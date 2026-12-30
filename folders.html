@@ -343,6 +343,8 @@
   .lnks .btn { align-self:center; }
   .lnk .lico { width:16px; height:16px; flex:0 0 16px; object-fit:contain; border-radius:3px; }
   .lnk small { font-weight:500; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex-shrink:1000; }
+  .cvopt { display:flex; align-items:center; gap:7px; width:fit-content; margin-top:10px; font-size:12px; color:var(--muted); cursor:pointer; }
+  .cvopt.on { color:var(--ink); font-weight:600; }
   .optbar .btn[disabled] { opacity:.45; cursor:default; }
   .lnk-ed { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) auto; gap:6px; margin-bottom:6px; }
   .lnk-ed input, .bfield { border:1px solid var(--line); border-radius:7px; padding:6px 9px; background:var(--page); color:var(--ink); font-size:12.5px; min-width:0; width:100%; }
@@ -549,6 +551,7 @@
       return '<h3>' + (b.icon || b.emoji ? iconOf(b) + ' ' : '') + esc(b.title || s.label) + (rows.length + famN ? ' <span class="n">' + (rows.length + famN) + '</span>' : '') +
         (acts ? '<span class="docacts">' + acts + '</span>' : '') + '</h3>' +
         (fam.length ? famRows(s, rows, fam) : rows.length ? rows.map(r => rowHtml(s, r)).join('') : '<div class="none">Nothing saved yet — ' + (s.kind === 'deck' ? 'make one with ▶ View/Edit Deck (fills from the Brand kit), or ⬆ Upload Deck / 🔗 Link your own.' : s.kind === 'onepager' ? 'start one with + New one-pager, draft one from a Fathom call (🎙), or upload / link an existing doc.' : MOCKUP_KINDS[s.kind] ? 'save from the ' + esc(s.tool) + ' tab, or upload / link an existing mockup.' : DOC_KINDS[s.kind] ? 'generate one in the ' + esc(s.tool) + ' tab, or upload / link an existing doc.' : (s.kind === 'roi' ? 'start one with + New calculator, paste a calc link below to keep its numbers, or save from the ' + esc(s.tool) + ' tab.' : 'save from the ' + esc(s.tool) + ' tab.')) + '</div>') +
+        (s.kind === 'roi' && (rows.length || famN) ? '<label class="cvopt' + (cover ? ' on' : '') + '" title="The links you copy or open from here show the ROI summary page first (merchant’s logo, color and this calculator’s numbers), with Open calculator on it. Single calculators only; phones go straight to the calculator."><input type="checkbox" data-act="cover"' + (cover ? ' checked' : '') + '> Start with cover' + (cover ? ': on for the links you copy here' : '') + '</label>' : '') +
         (s.kind === 'roi' && (rows.length || famN) ? '<div class="optbar' + (picks.length ? ' on' : '') + '"><span class="hint">Tick scenarios in the order you want their tabs</span>' +
           '<button class="btn small primary" type="button" data-act="optcopy">📋 Copy ' + (picks.length > 1 ? 'options link (' + picks.length + ')' : 'link') + '</button>' +
           '<button class="btn small" type="button" data-act="optshort" title="Copy a short link to the ticked scenario' + (picks.length > 1 ? 's (options tabs, view only)' : ' (the merchant can save changes)') + '">🔗 Short link</button>' +
@@ -647,7 +650,7 @@
       const pf = r.kind === 'portfolio';   // the group's Portfolio calculator ("All brands" tab)
       return '<div class="row" data-kind="roi" data-id="' + esc(r.id) + '"><input type="checkbox" class="pick" data-act="pick" title="Include in the merchant options link"' + (pos >= 0 ? ' checked' : '') + '>' +
         '<span class="ord' + (pos >= 0 ? ' on' : '') + '">' + (pos >= 0 ? pos + 1 : '') + '</span><div class="rt"><div class="rn">' + (pf ? '📊 ' : '') + esc(r.title || r.merchant || 'Scenario') + (pf ? ' <span class="gtag">Portfolio</span>' : '') + '</div>' +
-        '<div class="rm">' + (r.updated_by === 'merchant' ? 'Merchant edited · ' : '') + esc(ago(r.updated_at)) + (shortOf([r.id]) ? ' · <a class="slnk" href="' + esc(CALC + shortOf([r.id]).slug) + '" target="_blank" rel="noopener" title="Short merchant link">🔗 /' + esc(shortOf([r.id]).slug) + '</a>' : '') + '</div></div>' +
+        '<div class="rm">' + (r.updated_by === 'merchant' ? 'Merchant edited · ' : '') + esc(ago(r.updated_at)) + (shortOf([r.id]) ? ' · <a class="slnk" href="' + esc(CALC + shortOf([r.id]).slug + cv([r.id], '?')) + '" target="_blank" rel="noopener" title="Short merchant link">🔗 /' + esc(shortOf([r.id]).slug) + '</a>' : '') + '</div></div>' +
         '<button class="btn small ghost" type="button" data-act="rename" title="Rename — also the tab label on a multi-option link">✎</button>' +
         '<button class="btn small" type="button" data-act="short" title="Copy a short merchant link (…/si-roi-calculator/name-code). The merchant can save changes from it.">🔗 Short</button>' +
         '<button class="btn small primary" type="button" data-act="load"' + (pf ? ' title="Open the Portfolio calculator">Open' : '>Load') + '</button><button class="btn small" type="button" data-act="view" title="' + (pf ? 'See it as the merchant will' : 'Open the branded proposal') + '">↗</button></div>';
@@ -1245,7 +1248,7 @@
 
   function showList() { editing = false; styling = null; openId = null; $('detailView').hidden = true; $('listView').hidden = false; renderList(); }
   function showFolder(id) {
-    openId = id; picks = []; vTab = ''; dTab = ''; mkPicks = []; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
+    openId = id; picks = []; vTab = ''; dTab = ''; mkPicks = []; cover = false; roiDraft = ''; editing = false; styling = null; cur = null; lstatus = ['', false];
     loadShorts(id).then(() => { if (openId === id && !editing) renderDetail(); });
     $('listView').hidden = true; $('unfiled').hidden = true; $('detailView').hidden = false; renderDetail(); scrollTo(0, 0);
     loadLayout(id).then(() => { if (openId === id && !editing) renderDetail(); });
@@ -1291,6 +1294,12 @@
       } catch (x) { toast('Couldn’t update: ' + (x.message || x)); }
     }
   });
+  // Start with cover (?cover=1, si-roi-calculator/cover.js): the ROI summary page opens first. The link alone carries
+  // it, so the same short link works with or without. Off each time a folder opens; one calculator per link.
+  let cover = false;
+  const canCover = ids => ids.length === 1 && !scenarios.some(x => x.id === ids[0] && x.kind === 'portfolio');
+  const cv = (ids, sep) => cover && canCover(ids) ? sep + 'cover=1' : '';
+  const cvNote = ids => !cover ? '' : canCover(ids) ? ' · starts with the cover' : ' · no cover: that’s for one calculator per link';
   // The options link carries each option's save key (&ts=, same order as ids), so the merchant gets a
   // save button on every tab. Keys it can't read (not the rep's calc) leave that tab read-only.
   async function optLink() {
@@ -1301,7 +1310,7 @@
       const by = {}; (data || []).forEach(r => { if (r && r.edit_token) by[r.id] = String(r.edit_token); });
       if (ids.some(id => by[id])) ts = '&ts=' + ids.map(id => by[id] || '').join(',');
     } catch (x) {}
-    return CALC + 'proposal.html?ids=' + ids.join(',') + ts;
+    return CALC + 'proposal.html?ids=' + ids.join(',') + ts + cv(ids, '&');
   }
   // ── Short merchant links (short-links.sql): CALC + 'allbirds-7k2q' → one calc (merchant can save) or
   // several (options tabs). The name part is editable; the random code keeps the link private. ──
@@ -1324,7 +1333,7 @@
     if (shorts[f.id] === undefined) await loadShorts(f.id);
     if (shorts[f.id] === null) return toast('Short links need a one-time setup: run si-rep-hub/short-links.sql in Supabase');
     const had = shortOf(ids);
-    if (had) return copyText(CALC + had.slug, 'Short link copied: /' + had.slug);
+    if (had) return copyText(CALC + had.slug + cv(ids, '?'), 'Short link copied: /' + had.slug + cvNote(ids));
     const code = shortCode();
     let name = prompt('Name for the link (letters, numbers, dashes). A short code is added so only people you send it to can open it:\n\n' + CALC.replace(/^https:\/\//, '') + '<name>-' + code, slugify(f.name) || 'merchant');
     if (name === null) return;
@@ -1333,7 +1342,7 @@
     for (let i = 0; i < 3; i++) {
       const slug = name + '-' + (i ? shortCode() : code);
       const { error } = await c.from('short_links').insert({ slug: slug, ids: ids, merchant_ref: f.id });
-      if (!error) { (shorts[f.id] = shorts[f.id] || []).unshift({ slug: slug, ids: ids.slice() }); renderDetail(); return copyText(CALC + slug, 'Short link copied: /' + slug + (ids.length > 1 ? ' (' + ids.length + ' options)' : '')); }
+      if (!error) { (shorts[f.id] = shorts[f.id] || []).unshift({ slug: slug, ids: ids.slice() }); renderDetail(); return copyText(CALC + slug + cv(ids, '?'), 'Short link copied: /' + slug + (ids.length > 1 ? ' (' + ids.length + ' options)' : '') + cvNote(ids)); }
       if (error.code !== '23505') return toast('Couldn’t make the short link: ' + (error.message || error));
     }
     toast('Couldn’t find a free name. Try another.');
@@ -1342,10 +1351,11 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     if (b.dataset.act === 'optcopy' && picks.length) {
       const L = await optLink();
-      try { await navigator.clipboard.writeText(L); toast(picks.length > 1 ? 'Options link copied (' + picks.length + ' scenarios, each can save)' : 'Link copied'); } catch (x) { prompt('Copy this link:', L); }
+      try { await navigator.clipboard.writeText(L); toast((picks.length > 1 ? 'Options link copied (' + picks.length + ' scenarios, each can save)' : 'Link copied') + cvNote(picks)); } catch (x) { prompt('Copy this link:', L); }
       return;
     }
     if (b.dataset.act === 'optopen' && picks.length) { const w = window.open('', '_blank'); const L = await optLink(); if (w) { w.opener = null; w.location = L; } else window.open(L, '_blank', 'noopener'); return; }
+    if (b.dataset.act === 'cover') { cover = b.checked; renderDetail(); const c = $('sections').querySelector('[data-act="cover"]'); if (c) c.focus(); return; }
     if (b.dataset.act === 'optshort' && picks.length) return makeShort(picks.slice());
     if (b.dataset.act === 'optcombine' && picks.length > 1) return combineCalcs();
     if (b.dataset.act === 'short') { const row = b.closest('[data-id]'); if (row) return makeShort([row.dataset.id]); return; }
@@ -1387,7 +1397,7 @@
       } catch (x) { if (w) w.close(); toast('Couldn’t open it: ' + (x.message || x)); }
       return;
     }
-    if (b.dataset.act === 'view') { window.open(CALC + 'proposal.html?id=' + encodeURIComponent(id), '_blank', 'noopener'); return; }
+    if (b.dataset.act === 'view') { window.open(CALC + 'proposal.html?id=' + encodeURIComponent(id) + cv([id], '&'), '_blank', 'noopener'); return; }
     if (b.dataset.act === 'load') {
       // Loading from a folder makes it the active merchant, then the Hub opens the right tab.
       const sc = kind === 'roi' && scenarios.find(x => x.id === id), cf = (sc && folders.find(x => x.id === sc.merchant_ref)) || f;
