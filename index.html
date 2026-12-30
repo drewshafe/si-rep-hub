@@ -173,6 +173,14 @@
         .tc-add input, .tc-add select { font:inherit; font-size:13px; border:1px solid #d8dbe8; border-radius:8px; padding:8px 10px; min-width:0; }
         .tc-add .tc-full { grid-column:1/-1; }
         .tc-add .tc-note { grid-column:1/-1; font-size:11.5px; color:#6b7090; }
+        .tc-src { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+        .tc-src [hidden] { display:none !important; }
+        .tc-src input[data-f="url"] { flex:1 1 180px; }
+        .tc-src button { font:inherit; font-size:12px; font-weight:700; border-radius:8px; padding:8px 11px; cursor:pointer; white-space:nowrap; border:1px dashed #4a5fc1; background:#f5f6ff; color:#4a5fc1; }
+        .tc-src .tc-file { flex:1 1 180px; min-width:0; display:flex; align-items:center; gap:8px; border:1px solid #c9cdf8; border-radius:8px; background:#f5f6ff; padding:4px 4px 4px 10px; font-size:13px; }
+        .tc-src .tc-file span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+        .tc-src .tc-file button { border:0; background:transparent; padding:5px 8px; }
+        .tc-src .tc-src-note { flex:1 0 100%; font-size:11.5px; line-height:1.4; color:#6b7090; }
         .tc-err { grid-column:1/-1; color:#c0392b; font-size:12px; }
         .tc-add { grid-template-columns:96px 1fr; }
         .tc-iconpick { display:flex; gap:4px; min-width:0; }
@@ -888,7 +896,90 @@
         // Open an outside tab the way a clicked link would (target=_blank), so Chrome can hand it to an
         // installed app that claims the link ("Open supported links" → the app's own window).
         const openExternal = url => { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); };
-        const customTool = c => ({ id: c.id, emoji: c.emoji || '🔗', name: c.name, url: c.url, parent: c.parent || undefined, custom: true, ext: !!c.ext });
+        const customTool = c => ({ id: c.id, emoji: c.emoji || '🔗', name: c.name, url: c.url, file: c.file || null, parent: c.parent || undefined, custom: true, ext: !!c.ext });
+        // ── File tabs: a custom tab made from an uploaded file instead of a link ──
+        // The file sits in the private "hub-files" bucket (hub-files.sql); the tab keeps
+        // file = {path, name, size}. The rep who uploaded it can open it, and every signed-in rep
+        // can once the tab is published to the team.
+        const FILES_BUCKET = 'hub-files', FILE_MAX = 25 * 1024 * 1024;
+        // What the hub can show, by file ending. The type is set from this list (never from the file
+        // itself), and pages that can run scripts (html, svg) load sandboxed, away from the rep's sign-in.
+        const FILE_SHOW = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+            mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
+            html: 'text/html;charset=utf-8', htm: 'text/html;charset=utf-8', txt: 'text/plain;charset=utf-8', md: 'text/plain;charset=utf-8' };
+        const FILE_DOWNLOAD = ['doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx'];   // no browser viewer: a download button
+        const FILE_ACCEPT = Object.keys(FILE_SHOW).concat(FILE_DOWNLOAD).map(x => '.' + x).join(',');
+        const FILE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+        const fileExt = n => (/\.([a-z0-9]+)$/i.exec(n || '') || ['', ''])[1].toLowerCase();
+        const fileRuns = n => ['html', 'htm', 'svg'].includes(fileExt(n));
+        const fileSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB';
+        const fileProblem = f => !FILE_SHOW[fileExt(f.name)] && !FILE_DOWNLOAD.includes(fileExt(f.name)) ? 'That file type can’t be a tab. Use a PDF, image, video, audio, HTML, text, Word, Excel or PowerPoint file.'
+            : f.size > FILE_MAX ? 'That file is ' + fileSize(f.size) + '. The limit is 25 MB.' : !f.size ? 'That file is empty.' : '';
+        const signedInId = async () => { const c = await SIsb.client(), { data } = await c.auth.getSession(); return (data && data.session && data.session.user.id) || ''; };
+        async function uploadTabFile(f) {
+            const uid = window.SIsb ? await signedInId() : '';
+            if (!uid) throw new Error('Sign in first (open Merchant Folders), then upload the file.');
+            const path = uid + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '-' + f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
+            const { error } = await (await SIsb.client()).storage.from(FILES_BUCKET).upload(path, f, { contentType: FILE_SHOW[fileExt(f.name)] || f.type || 'application/octet-stream', upsert: false });
+            if (error) throw new Error(/bucket not found/i.test(error.message) ? 'File uploads aren’t turned on yet: run si-rep-hub/hub-files.sql in Supabase.' : 'Couldn’t upload: ' + error.message);
+            return { path: path, name: f.name, size: f.size };
+        }
+        // Drop a file no tab uses any more. One the published team layout uses stays: other reps have that tab.
+        function removeTabFile(file) {
+            const used = L => ((L && L.custom) || []).some(c => c.file && c.file.path === file.path);
+            if (!file || used(layout) || used(team && team.layout)) return;
+            SIsb.client().then(c => c.storage.from(FILES_BUCKET).remove([file.path])).catch(() => {});
+        }
+        async function tabFileBlob(file) {
+            const { data, error } = await (await SIsb.client()).storage.from(FILES_BUCKET).download(file.path);
+            if (error || !data) throw new Error(error && error.message && error.message !== '{}' ? error.message : 'file not found');
+            return URL.createObjectURL(new Blob([data], { type: FILE_SHOW[fileExt(file.name)] }));
+        }
+        async function tabFileLink(file, download) {
+            const { data, error } = await (await SIsb.client()).storage.from(FILES_BUCKET).createSignedUrl(file.path, 3600, download ? { download: file.name } : undefined);
+            if (error) throw new Error(error.message);
+            return data.signedUrl;
+        }
+        const downloadTabFile = async file => { const a = document.createElement('a'); a.href = await tabFileLink(file, true); document.body.appendChild(a); a.click(); a.remove(); };
+        // A short message (or the download button) in the tab's own frame.
+        function fileCard(f, title, sub, btn, onClick) {
+            const h = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), pm = document.body.classList.contains('pm');
+            f.removeAttribute('sandbox'); f.removeAttribute('src');
+            f.onload = () => { const b = f.contentDocument && f.contentDocument.querySelector('button'); if (b) b.onclick = onClick; };
+            f.srcdoc = '<body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;box-sizing:border-box;font:15px system-ui,sans-serif;background:' + (pm ? '#0a0a12;color:#b9c2e6' : '#f5f6fb;color:#5b6577') + '">' +
+                '<b style="font-size:20px;overflow-wrap:anywhere">' + h(title) + '</b><div>' + h(sub) + '</div>' +
+                (btn ? '<button style="font:700 15px system-ui,sans-serif;padding:11px 20px;border:0;border-radius:10px;background:#4a5fc1;color:#fff;cursor:pointer">' + h(btn) + '</button>' : '') + '</body>';
+        }
+        async function loadFileTab(f, tool) {
+            const file = tool.file, turn = f._turn = (f._turn || 0) + 1, now = () => f._turn === turn;
+            f.dataset.file = file.path; f._failed = false;
+            const fail = (title, sub, btn, go) => { if (now()) { f._failed = true; fileCard(f, title, sub, btn, go); } };
+            try {
+                if (!window.SIsb || !(await signedInId())) return fail(file.name, 'Sign in to see this file.', 'Sign in from Merchant Folders', () => activate('folders'));
+                if (!FILE_SHOW[fileExt(file.name)]) return now() && fileCard(f, file.name, fileSize(file.size) + ' · this type can’t be shown in the hub', '⬇ Download', () => downloadTabFile(file).catch(e => alert('Couldn’t download it: ' + e.message)));
+                const url = await tabFileBlob(file);
+                if (!now()) return URL.revokeObjectURL(url);
+                if (f._blob) URL.revokeObjectURL(f._blob);
+                f._blob = url; f.onload = null; f.removeAttribute('srcdoc');
+                if (fileRuns(file.name)) f.setAttribute('sandbox', FILE_SANDBOX); else f.removeAttribute('sandbox');
+                f.src = url + (fileExt(file.name) === 'pdf' ? '#navpanes=0&view=FitH' : '');
+            } catch (e) { fail('Couldn’t open ' + file.name, 'It may have been removed, or you don’t have access. (' + e.message + ')', 'Try again', () => loadFileTab(f, tool)); }
+        }
+        // A file in its own browser tab. The window opens on the click itself (popup blockers), then fills in.
+        async function openFileOutside(tool) {
+            const file = tool.file, show = !!FILE_SHOW[fileExt(file.name)], w = show ? window.open('', '_blank') : null;
+            if (show && !w) return alert('Your browser blocked the new tab. Allow pop-ups for the Rep Hub, then try again.');
+            try {
+                if (!window.SIsb || !(await signedInId())) throw new Error('sign in from Merchant Folders first');
+                if (!show) return await downloadTabFile(file);
+                if (!fileRuns(file.name)) { w.opener = null; w.location.replace(await tabFileLink(file)); return; }
+                const fr = w.document.createElement('iframe');
+                fr.setAttribute('sandbox', FILE_SANDBOX); fr.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';
+                fr.src = await tabFileBlob(file);
+                w.document.title = tool.name; w.document.body.appendChild(fr);
+            } catch (e) { if (w) w.close(); alert('Couldn’t open “' + tool.name + '”: ' + e.message); }
+        }
+        const openOutside = t => t.file ? openFileOutside(t) : openExternal(t.url);
         // A custom tab can sit under any top-level tab; if that tab is gone (or is itself a sub tab), it's its own tab again.
         function addCustomTools() {
             (layout.custom || []).forEach(c => TOOLS.push(customTool(c)));
@@ -1002,7 +1093,7 @@
                     btn.querySelector('.nav-name') && btn.querySelector('.nav-name').insertAdjacentHTML('afterend', '<span class="nav-ext">↗</span>');
                 }
                 btn.addEventListener('click', () => {
-                    if (tool.ext) return openExternal(tool.url);
+                    if (tool.ext) return openOutside(tool);
                     // Clicking the tab that's already open (or the group holding it) minimizes
                     // its sidebar expansion; clicking again restores it. The tool stays open.
                     const cur = TOOLS.find(t => t.id === activeId);
@@ -1978,7 +2069,7 @@
             // Lazy-load iframe on first visit; keep it alive after (preserves entered data)
             if (!frames[id]) {
                 const f = document.createElement('iframe');
-                f.src = tool.custom ? tool.url : _withTheme(tool.url);
+                if (tool.file) loadFileTab(f, tool); else f.src = tool.custom ? tool.url : _withTheme(tool.url);
                 f.title = tool.name;
                 // Let the embedded calc copy the cloud share link to the clipboard
                 // (☁ Cloud Save). Same-origin, but set it explicitly to be safe.
@@ -1993,14 +2084,16 @@
             const rp = document.getElementById('repInputs');
             if (rp) rp.classList.toggle('show', id === 'roi');
             toolbarTitle.textContent = tool.emoji + ' ' + tool.name;
-            openBtn.href = tool.url;
+            openBtn.href = tool.file ? '#' + id : tool.url;
             document.title = tool.name + ' · ShipInsure Rep Hub';
             if (updateHash) history.replaceState(null, '', '#' + id);
         }
 
         document.getElementById('reloadBtn').addEventListener('click', () => {
-            if (activeId && frames[activeId]) frames[activeId].src = TOOLS.find(t => t.id === activeId).url;
+            const t = activeId && frames[activeId] && TOOLS.find(t => t.id === activeId);
+            if (t) { if (t.file) loadFileTab(frames[activeId], t); else frames[activeId].src = t.url; }
         });
+        openBtn.addEventListener('click', e => { const t = TOOLS.find(t => t.id === activeId); if (t && t.file) { e.preventDefault(); openFileOutside(t); } });
 
         document.getElementById('copyBtn').addEventListener('click', () => {
             const tool = TOOLS.find(t => t.id === activeId);
@@ -2010,7 +2103,8 @@
             // postMessage) rather than the bare tool URL. Same-origin iframe (both
             // served from drewshafe.github.io), so we can call the calc's own
             // buildMerchantLink() directly instead of round-tripping postMessage.
-            let url = tool.url;
+            // A file tab copies its place in the hub: the file itself stays private to signed-in reps.
+            let url = tool.file ? location.origin + location.pathname + '#' + tool.id : tool.url;
             // Merchant Vault: copy the open vault's merchant link (same origin, like the ROI calc).
             if (tool.id === 'vault') {
                 try {
@@ -2062,7 +2156,7 @@
         document.addEventListener('keydown', e => {
             if (e.target.matches('input, textarea, select') || document.querySelector('.tc-back')) return;
             const n = parseInt(e.key, 10);
-            if (n >= 1 && n <= RENDERED.length) { const t = RENDERED[n - 1]; if (t.ext) openExternal(t.url); else activate(t.id); }
+            if (n >= 1 && n <= RENDERED.length) { const t = RENDERED[n - 1]; if (t.ext) openOutside(t); else activate(t.id); }
         });
 
         // Default (no tab) view — nothing selected, landing shown.
@@ -2096,7 +2190,7 @@
                 '<div class="tc-team" id="tcTeam" hidden></div>' +
                 '<div class="tc-add"><div class="tc-h">Add a tab</div>' +
                 '<div class="tc-iconpick"><input id="tcEmoji" maxlength="4" placeholder="🔗" aria-label="Icon"><button type="button" id="tcIconBtn" title="Upload an icon image instead of an emoji">⬆</button><input type="file" accept="image/*" id="tcIconFile" hidden></div><input id="tcName" placeholder="Tab name (e.g. Pricing sheet)" aria-label="Tab name">' +
-                '<input id="tcUrl" class="tc-full" placeholder="Link (https://…)" aria-label="Link">' +
+                '<div class="tc-full" id="tcSrc"></div>' +
                 '<select id="tcWhere" class="tc-full" aria-label="Where"></select>' +
                 '<select id="tcExt" class="tc-full" aria-label="Opens"><option value="">Opens inside the hub</option><option value="1">Opens in a new browser tab — for sites with Google / SSO sign-in</option></select>' +
                 '<div class="tc-note">Google and most single sign-on pages refuse to load inside the hub (you’ll see a 403). Pick “new browser tab” for those.</div>' +
@@ -2105,7 +2199,8 @@
                 '<div class="tc-actions"><button type="button" class="tc-reset" id="tcReset">Reset to default</button><button type="button" class="tc-primary" id="tcDone">Done</button></div></div>';
             document.body.appendChild(back);
             const list = back.querySelector('#tcList');
-            let editing = null, pendingLogo, pendingIcon, roiEditing = false, addIcon = null;   // pendingIcon: undefined = unchanged, null = back to emoji, dataURL = upload
+            let editing = null, pendingLogo, pendingIcon, pendingFile, roiEditing = false, addIcon = null, addFile = null;   // pendingFile: undefined = unchanged, null = back to a link, File = upload on Save
+            // pendingIcon: undefined = unchanged, null = back to emoji, dataURL = upload
             const roiEditorHtml = () => '<div class="tc-edit tc-roi" data-roi>' +
                 '<div class="tc-roi-sub">Reorder or hide parts of the ROI Builder’s REP Inputs sidebar. Hidden inputs keep their current values.</div>' +
                 ROI_GROUPS.map(g => {
@@ -2122,6 +2217,11 @@
                 '<div class="tc-edit-actions"><button type="button" class="tc-mini tc-reset1" data-rreset>Reset REP Inputs</button><button type="button" class="tc-mini tc-save" data-rdone>Done</button></div></div>';
             const roiCommit = () => { saveLayout(); applyRoiLayout(repInputsEl); paint(); };   // pendingLogo: undefined = unchanged, null = back to original, dataURL = upload
             const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            // Link box with "Upload a file" beside it; a picked file takes the link's place (✕ goes back to the link).
+            const srcHtml = (url, file) => '<div class="tc-src"><input data-f="url" value="' + esc(url || '') + '" placeholder="Link (https://…)" aria-label="Link"' + (file ? ' hidden' : '') + '>' +
+                '<div class="tc-file"' + (file ? '' : ' hidden') + '><span>' + (file ? '📄 ' + esc(file.name) + ' · ' + fileSize(file.size) : '') + '</span><button type="button" data-fclr title="Use a link instead" aria-label="Use a link instead">✕</button></div>' +
+                '<button type="button" data-fup>' + (file ? '⬆ Replace' : '⬆ Upload a file') + '</button><input type="file" data-ffile accept="' + FILE_ACCEPT + '" hidden>' +
+                (file ? '<div class="tc-src-note">' + (FILE_SHOW[fileExt(file.name)] ? 'Shows right in the tab.' : 'Opens with a download button. To show it in the tab, save it as a PDF first.') + ' Only signed-in reps can open it.</div>' : '') + '</div>';
             const rowHtml = (t, i, n, kid) => '<div class="tc-row' + (isOff(t.id) ? ' is-off' : '') + (kid ? ' is-kid' : '') + '" data-id="' + t.id + '"' + (kid ? ' data-group="' + t.parent + '"' : '') + '>' +
                 '<button type="button" data-mv="-1" title="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" data-mv="1" title="Move down"' + (i === n - 1 ? ' disabled' : '') + '>↓</button>' +
                 '<span class="tc-name">' + (t.icon ? '<img class="tc-ico" src="' + esc(t.icon) + '" alt="">' : esc(t.emoji || '')) + ' ' + esc(t.name) + '</span>' + (t.custom ? '<span class="tc-tag">Custom</span>' +
@@ -2147,7 +2247,7 @@
                         ((L.icon && pendingIcon !== null) || pendingIcon ? '<img class="tc-ico-prev" data-iprev src="' + esc(pendingIcon || L.icon) + '" alt="">' : '') +
                         '<button type="button" class="tc-mini" data-iup>Upload icon</button>' + ((L.icon && pendingIcon !== null) || pendingIcon ? '<button type="button" class="tc-mini" data-iclr>Use emoji</button>' : '') +
                         '<input type="file" accept="image/*" data-ifile hidden></div>' +
-                    (t.custom ? '<label>Link</label><input data-f="url" value="' + esc(t.url) + '">' +
+                    (t.custom ? '<label>Link or file</label>' + srcHtml(t.url, pendingFile === null ? null : pendingFile || t.file) +
                         '<label>Placement</label>' + (TOOLS.some(k => k.parent === t.id)
                             ? '<span style="font-size:12px;color:#6b7090">Its own tab — it has sub tabs under it</span>'
                             : '<select data-f="parent">' + whereOptions(t.id, t.parent) + '</select>') : '') +
@@ -2224,16 +2324,33 @@
                     const clr = e.target.closest('[data-clr]');
                     if (clr) { const box = clr.closest('[data-color]'); if (!box.classList.contains('unset')) { box.classList.add('unset'); clr.textContent = box.dataset.color === 'hoverColor' ? 'White' : 'Default'; } return; }
                     if (e.target.closest('[data-orig]')) { pendingLogo = null; const pv = ed.querySelector('[data-prev]'); if (pv && o.logo) pv.src = o.logo; return; }
-                    if (e.target.closest('[data-cancel]')) { editing = null; pendingLogo = undefined; pendingIcon = undefined; return paint(); }
-                    if (e.target.closest('[data-reset1]')) { delete layout.look[id]; applyLook(t); editing = null; pendingLogo = undefined; pendingIcon = undefined; return commit(); }
+                    if (e.target.closest('[data-cancel]')) { editing = null; pendingLogo = undefined; pendingIcon = undefined; pendingFile = undefined; return paint(); }
+                    if (e.target.closest('[data-reset1]')) { delete layout.look[id]; applyLook(t); editing = null; pendingLogo = undefined; pendingIcon = undefined; pendingFile = undefined; return commit(); }
+                    if (e.target.closest('[data-fup]')) { ed.querySelector('[data-ffile]').click(); return; }
+                    if (e.target.closest('[data-fclr]')) { pendingFile = null; const sb = ed.querySelector('.tc-src'); sb.outerHTML = srcHtml(t.url, null); ed.querySelector('[data-f="url"]').focus(); return; }
                     if (e.target.closest('[data-save]')) {
+                        let newFile = null;
+                        if (t.custom && pendingFile) {
+                            const sv = e.target.closest('[data-save]');
+                            sv.disabled = true; sv.textContent = 'Uploading…';
+                            try { newFile = await uploadTabFile(pendingFile); }
+                            catch (x) { sv.disabled = false; sv.textContent = 'Save'; alert(x.message); return; }
+                        } else if (t.custom && t.file && pendingFile === null && !ed.querySelector('[data-f="url"]').value.trim()) { alert('Paste a link or upload a file.'); return; }
                         const v = f => (ed.querySelector('[data-f="' + f + '"]') || {}).value;
                         const L = Object.assign({}, layout.look[id]);
                         const name = (v('name') || '').trim(), emoji = (v('emoji') || '').trim();
                         if (t.custom) {
                             const c = layout.custom.find(x => x.id === id);
                             let url = (v('url') || '').trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-                            if (c) { if (name) c.name = name; if (emoji) c.emoji = emoji; if (url) { c.url = url; t.url = url; if (frames[id]) { frames[id].remove(); delete frames[id]; } } }
+                            if (c) { if (name) c.name = name; if (emoji) c.emoji = emoji; 
+                                const old = c.file, file = newFile || (pendingFile === null ? null : old) || null;
+                                if (file) url = '';
+                                if ((file || url) && (url !== (c.url || '') || (file && file.path) !== (old && old.path))) {
+                                    c.url = t.url = url; t.file = file; if (file) c.file = file; else delete c.file;
+                                    if (old && old !== file) removeTabFile(old);
+                                    if (frames[id]) { frames[id].remove(); delete frames[id]; if (activeId === id) { activeId = null; activate(id, false); } }
+                                }
+                            }
                             const par = v('parent');
                             if (c && par !== undefined && par !== (c.parent || '')) {
                                 c.parent = par; t.parent = par || undefined;
@@ -2254,13 +2371,13 @@
                         if (Object.keys(L).length) layout.look[id] = L; else delete layout.look[id];
                         applyLook(t);
                         if (activeId === id) toolbarTitle.textContent = t.emoji + ' ' + t.name;
-                        editing = null; pendingLogo = undefined; pendingIcon = undefined;
+                        editing = null; pendingLogo = undefined; pendingIcon = undefined; pendingFile = undefined;
                         return commit();
                     }
                     return;
                 }
                 const row = e.target.closest('.tc-row'); if (!row) return;
-                if (e.target.closest('[data-edit]')) { editing = editing === row.dataset.id ? null : row.dataset.id; pendingLogo = undefined; pendingIcon = undefined; return paint(); }
+                if (e.target.closest('[data-edit]')) { editing = editing === row.dataset.id ? null : row.dataset.id; pendingLogo = undefined; pendingIcon = undefined; pendingFile = undefined; return paint(); }
                 const id = row.dataset.id, grp = row.dataset.group;
                 const mv = e.target.closest('[data-mv]');
                 if (mv) {
@@ -2276,6 +2393,7 @@
                     if (!t || !confirm('Delete the “' + t.name + '” tab?')) return;
                     TOOLS.splice(TOOLS.indexOf(t), 1);
                     layout.custom = (layout.custom || []).filter(c => c.id !== id);
+                    if (t.file) removeTabFile(t.file);
                     layout.off = (layout.off || []).filter(x => x !== id);
                     (layout.custom || []).forEach(c => { if (c.parent === id) { c.parent = ''; TOOLS.find(x => x.id === c.id).parent = undefined; } });
                     delete layout.kids[id];
@@ -2300,6 +2418,13 @@
                     const f = e.target.files[0]; if (!f) return;
                     try { pendingIcon = await shrinkIcon(f); setIconPrev(e.target.closest('.tc-edit'), pendingIcon); } catch (x) { alert('Could not read that image.'); }
                     e.target.value = '';
+                    return;
+                }
+                if (e.target.matches('[data-ffile]')) {
+                    const f = e.target.files[0]; if (!f) return;
+                    const bad = fileProblem(f); if (bad) { e.target.value = ''; return alert(bad); }
+                    pendingFile = f;
+                    const sb = e.target.closest('.tc-src'); sb.outerHTML = srcHtml(sb.querySelector('[data-f="url"]').value, f);
                     return;
                 }
                 if (e.target.matches('[data-file]')) {
@@ -2340,27 +2465,53 @@
             });
             // Typing an emoji clears an uploaded icon (the two are alternatives).
             back.querySelector('#tcEmoji').addEventListener('input', () => { if (addIcon) { addIcon = null; paintAddIcon(); } });
-            back.querySelector('#tcAddBtn').addEventListener('click', () => {
+            const addSrc = back.querySelector('#tcSrc'), addUrl = () => addSrc.querySelector('[data-f="url"]');
+            addSrc.innerHTML = srcHtml('', null);
+            addSrc.addEventListener('click', e => {
+                if (e.target.closest('[data-fup]')) addSrc.querySelector('[data-ffile]').click();
+                if (e.target.closest('[data-fclr]')) { addFile = null; addSrc.innerHTML = srcHtml(addUrl().value, null); addUrl().focus(); }
+            });
+            addSrc.addEventListener('change', e => {
+                if (!e.target.matches('[data-ffile]')) return;
+                const f = e.target.files[0], err = back.querySelector('#tcErr'), nm = back.querySelector('#tcName'); if (!f) return;
+                err.textContent = fileProblem(f);
+                if (err.textContent) { e.target.value = ''; return; }
+                addFile = f; addSrc.innerHTML = srcHtml(addUrl().value, f);
+                if (!nm.value.trim()) nm.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 40);
+            });
+            const addBtnEl = back.querySelector('#tcAddBtn');
+            addBtnEl.addEventListener('click', async () => {
                 const name = back.querySelector('#tcName').value.trim();
-                let url = back.querySelector('#tcUrl').value.trim();
+                let url = addUrl().value.trim(), file = null;
                 const err = back.querySelector('#tcErr');
                 if (!name) { err.textContent = 'Give the tab a name.'; return; }
-                if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-                try { new URL(url); } catch (x) { err.textContent = 'Paste a full link, like https://…'; return; }
+                if (addFile) {
+                    err.textContent = ''; url = '';
+                    addBtnEl.disabled = true; addBtnEl.textContent = 'Uploading…';
+                    try { file = await uploadTabFile(addFile); } catch (x) { err.textContent = x.message; return; }
+                    finally { addBtnEl.disabled = false; addBtnEl.textContent = '＋ Add tab'; }
+                } else {
+                    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+                    try { new URL(url); } catch (x) { err.textContent = 'Paste a full link, like https://…, or upload a file.'; return; }
+                }
                 err.textContent = '';
-                const c = { id: 'c-' + Math.random().toString(36).slice(2, 8), name: name, url: url, emoji: back.querySelector('#tcEmoji').value.trim() || '🔗', parent: back.querySelector('#tcWhere').value || '', ext: back.querySelector('#tcExt').value === '1' };
+                const c = { id: 'c-' + Math.random().toString(36).slice(2, 8), name: name, url: url, emoji: back.querySelector('#tcEmoji').value.trim() || (file ? '📄' : '🔗'), parent: back.querySelector('#tcWhere').value || '', ext: back.querySelector('#tcExt').value === '1' };
+                if (file) c.file = file;
                 layout.custom = (layout.custom || []).concat(c);
                 if (addIcon) layout.look[c.id] = Object.assign({}, layout.look[c.id], { icon: addIcon });
                 if (c.parent) { layout.kids = layout.kids || {}; (layout.kids[c.parent] = (layout.kids[c.parent] || []).filter(x => x !== c.id)).push(c.id); }
                 const nt = customTool(c); TOOLS.push(nt); applyLook(nt);
-                ['#tcName', '#tcUrl', '#tcEmoji'].forEach(sel => back.querySelector(sel).value = '');
+                ['#tcName', '#tcEmoji'].forEach(sel => back.querySelector(sel).value = '');
+                addFile = null; addSrc.innerHTML = srcHtml('', null);
                 addIcon = null; paintAddIcon();
                 commit();
             });
             back.querySelector('#tcReset').addEventListener('click', () => {
                 if (!confirm(team ? 'Reset your sidebar to the team default? Tabs you added yourself will be removed.' : 'Reset the sidebar to the default tabs? Your custom tabs will be removed.')) return;
                 editing = null; roiEditing = false;
+                const files = (layout.custom || []).map(c => c.file).filter(Boolean);
                 adoptLayout(baseLayout());
+                files.forEach(removeTabFile);
                 paintHub(); commit();
             });
             // ── Team default (hub admins only; Supabase enforces it, this only hides the box) ──
@@ -2440,7 +2591,7 @@
             const was = activeId;
             Object.keys(frames).forEach(id => {
                 const t = TOOLS.find(x => x.id === id);
-                if (!t || (t.custom && frames[id].getAttribute('src') !== t.url) || t.ext) { frames[id].remove(); delete frames[id]; }
+                if (!t || (t.custom && (t.file ? frames[id].dataset.file !== t.file.path : frames[id].getAttribute('src') !== t.url)) || t.ext) { frames[id].remove(); delete frames[id]; }
             });
             saveLayout(); applyHubLook(); applyRoiLayout(repInputsEl);
             if (was && !frames[was]) { activeId = null; renderNav(); if (TOOLS.some(t => t.id === was && !t.ext)) activate(was, false); else goDefault(false); }
@@ -2463,6 +2614,8 @@
         }
         if (window.SIsb) SIsb.client().then(c => c.auth.onAuthStateChange(ev => {
             if (ev === 'INITIAL_SESSION' || ev === 'SIGNED_IN') setTimeout(syncTeamLayout, 0);
+            // Signed in after opening a file tab: load the file now.
+            if (ev === 'SIGNED_IN') setTimeout(() => Object.keys(frames).forEach(id => { const t = TOOLS.find(x => x.id === id); if (t && t.file && frames[id]._failed) loadFileTab(frames[id], t); }), 0);
         })).catch(() => {});
 
         renderNav();
